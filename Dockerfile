@@ -62,6 +62,29 @@ RUN apt-get update \
     && (/opt/unigen/bin/python -c "import pyunigen; print('UniGen available')" \
         || echo "UniGen NOT available in this image")
 
+# Ganak, the model counter that gives the number of products without listing
+# them. The release is a statically linked binary, so it needs nothing from
+# the image. It is pinned by version and checksum; an architecture the release
+# does not cover gets no counter, and the tool then counts by walking the
+# products instead of refusing to start.
+ARG GANAK_VERSION=2.9.0
+RUN set -eu; \
+    case "$(uname -m)" in \
+      x86_64)  arch=amd64; sum=a303febfa889d887771d9c97680ca83475987d39166c524f50e8d9d344655183 ;; \
+      aarch64) arch=arm64; sum=27df7f7639e6ee8fa03e794f4d5e2832ce781a1222f4d1aee32397826a051ccf ;; \
+      *) echo "Ganak has no release for $(uname -m); products are counted by enumeration"; exit 0 ;; \
+    esac; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends curl ca-certificates; \
+    rm -rf /var/lib/apt/lists/*; \
+    curl -fsSL -o /tmp/ganak.tar.gz \
+      "https://github.com/meelgroup/ganak/releases/download/release/v${GANAK_VERSION}/ganak-v${GANAK_VERSION}-linux-${arch}.tar.gz"; \
+    echo "${sum}  /tmp/ganak.tar.gz" | sha256sum -c -; \
+    mkdir -p /opt/ganak; \
+    tar -xzf /tmp/ganak.tar.gz -C /opt/ganak ganak; \
+    rm /tmp/ganak.tar.gz; \
+    /opt/ganak/ganak --version > /dev/null && echo "Ganak available"
+
 WORKDIR /app
 COPY --from=build /build/app.jar app.jar
 COPY scripts/unigen_bridge.py scripts/unigen_bridge.py
@@ -69,6 +92,7 @@ COPY scripts/unigen_bridge.py scripts/unigen_bridge.py
 # The models travel inside the jar, so nothing here depends on the working
 # directory except the bridge script, which this path pins.
 ENV ESGFX_UNIGEN_COMMAND=/opt/unigen/bin/python,/app/scripts/unigen_bridge.py
+ENV ESGFX_GANAK_COMMAND=/opt/ganak/ganak
 
 # Render and most free-tier hosts inject the port to bind.
 ENV PORT=8080

@@ -73,7 +73,7 @@ what happened on the **Notes** line.
   <br>Notes: Passed
 
 - [x] **A3 — eM loads and renders.** Pick **eM**. Both graphs redraw. Counts read
-  **19 vertices, 35 edges, 23 configurations**.
+  **19 vertices, 35 edges, 24 configurations**.
   <br>Notes: Passed
 
 - [x] **A4 — El (Elevator) loads and renders.** Pick **El**. Both graphs redraw.

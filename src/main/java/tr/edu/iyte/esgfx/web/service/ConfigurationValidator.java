@@ -26,6 +26,14 @@ public class ConfigurationValidator {
         Map<String, Boolean> selection =
                 FeatureSelectionMapper.completeSelection(model.getFeatureExpressionMap(), requestedSelection);
 
-        return SingleProductTestGenerationAPI.validate(model, selection);
+        try {
+            return SingleProductTestGenerationAPI.validate(model, selection);
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            // The check is one satisfiability question over the feature model;
+            // it declares the solver's checked exceptions but has no expected failure.
+            throw new IllegalStateException("Could not check the configuration", e);
+        }
     }
 }

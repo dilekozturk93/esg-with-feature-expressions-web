@@ -24,14 +24,20 @@ public class SamplerCatalog {
     public static final String UNIGEN = "unigen";
 
     private final List<String> uniGenCommand;
+    private final ProductCounts productCounts;
 
-    public SamplerCatalog(@Value("${esgfx.unigen.command}") List<String> uniGenCommand) {
+    public SamplerCatalog(@Value("${esgfx.unigen.command}") List<String> uniGenCommand,
+            ProductCounts productCounts) {
         this.uniGenCommand = uniGenCommand;
+        this.productCounts = productCounts;
     }
 
     public ProductConfigurationSampler samplerFor(String name) {
         if (name == null || name.isBlank() || ENUMERATION.equals(name)) {
-            return new UniformEnumerationSampler();
+            // The draw needs the number of products before it walks to them.
+            // A model counter gives it without a walk of its own; the sample
+            // is the same either way, since it depends on the number alone.
+            return new UniformEnumerationSampler(productCounts.exactCounter());
         }
         if (UNIGEN.equals(name)) {
             return new UniGenSampler(uniGenCommand);

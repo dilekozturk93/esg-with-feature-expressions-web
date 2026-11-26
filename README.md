@@ -87,6 +87,27 @@ ESGFX_UNIGEN_COMMAND=/path/to/venv/bin/python,scripts/unigen_bridge.py \
   java -jar target/esgfx-web-0.1.0-SNAPSHOT.jar
 ```
 
+### Optional: exact product counts with Ganak
+
+The number of products shown next to a model is counted by walking them, which
+is exact for small lines and reported as `5000+` beyond that. With
+[Ganak](https://github.com/meelgroup/ganak), an exact model counter, the count
+is exact for a line of any size, and enumeration sampling no longer walks the
+products once just to count them. Ganak is used rather than a plain #SAT solver
+because the count is projected onto the concrete features: configurations that
+differ only in an abstract feature are one product.
+
+Download the binary for your platform from Ganak's releases and point
+`ESGFX_GANAK_COMMAND` at it (the Docker image already carries it):
+
+```bash
+ESGFX_GANAK_COMMAND=/path/to/ganak \
+  java -jar target/esgfx-web-0.1.0-SNAPSHOT.jar
+```
+
+Without it the tool works as before. The samples it draws are the same with
+and without Ganak.
+
 ## Using it
 
 1. **Choose a model** — a bundled example under *Built-in Models*, or *Draw* to

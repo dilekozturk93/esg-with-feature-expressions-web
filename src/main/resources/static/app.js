@@ -470,9 +470,14 @@ function applyModelPayload(payload) {
     renderEsgFx(payload.esgFx);
     resetProducts();
 
-    // A very large line's exact count is not computed (it would take minutes);
-    // the number is capped and shown as "N+" so the panel still says something.
-    setStat('stat-configs', payload.configurationCount.toLocaleString()
+    // The count is exact where the server has a model counter. Where it has
+    // not, a very large line is only walked up to a bound (the rest would
+    // take minutes) and shown as "N+" so the panel still says something.
+    // The text form is exact; the number may have lost digits in parsing once
+    // a count passes 2^53, which a line of a few hundred features easily does.
+    const exactCount = payload.configurationCountText
+        ? BigInt(payload.configurationCountText) : payload.configurationCount;
+    setStat('stat-configs', exactCount.toLocaleString()
         + (payload.configurationCountCapped ? '+' : ''));
     // Concrete features of the tree, root excluded: abstract features carry no
     // truth value, and the root is in every product, so neither is a choice.

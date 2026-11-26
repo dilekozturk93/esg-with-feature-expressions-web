@@ -9,13 +9,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import tr.edu.iyte.esgfx.api.LoadedSplModel;
-import tr.edu.iyte.esgfx.api.SingleProductTestGenerationAPI;
 import tr.edu.iyte.esgfx.web.service.AllProductsTestGenerator;
 import tr.edu.iyte.esgfx.web.service.EsgFxJsonExporter;
 import tr.edu.iyte.esgfx.web.service.EsgFxModelLoader;
 import tr.edu.iyte.esgfx.web.service.SampledProductsTestGenerator;
 import tr.edu.iyte.esgfx.web.service.SamplerCatalog;
 import tr.edu.iyte.esgfx.web.service.InvalidModelException;
+import tr.edu.iyte.esgfx.web.service.ProductCounts;
 
 /**
  * Renders an uploaded model. The response has the same shape as a preloaded
@@ -26,17 +26,17 @@ import tr.edu.iyte.esgfx.web.service.InvalidModelException;
 @RequestMapping("/api/model")
 public class ModelController {
 
-    /** Above this many valid configurations, the count is reported as capped rather than exact. */
-    private static final long CONFIG_COUNT_CAP = 5000;
-
     private final EsgFxModelLoader loader;
     private final EsgFxJsonExporter exporter;
     private final SamplerCatalog samplers;
+    private final ProductCounts productCounts;
 
-    public ModelController(EsgFxModelLoader loader, EsgFxJsonExporter exporter, SamplerCatalog samplers) {
+    public ModelController(EsgFxModelLoader loader, EsgFxJsonExporter exporter, SamplerCatalog samplers,
+            ProductCounts productCounts) {
         this.loader = loader;
         this.exporter = exporter;
         this.samplers = samplers;
+        this.productCounts = productCounts;
     }
 
     @PostMapping
@@ -49,13 +49,16 @@ public class ModelController {
         }
 
         Map<String, Object> payload = exporter.export("Uploaded", model, request.featureModelXml());
-        // Bound the count for display: exact for the case studies, but a very
-        // large line (hundreds of thousands of products) would otherwise take
-        // minutes to count and stall the request. Shown as "N+" when capped.
-        long configCount = SingleProductTestGenerationAPI.countValidConfigurations(model, CONFIG_COUNT_CAP + 1);
-        boolean capped = configCount > CONFIG_COUNT_CAP;
-        payload.put("configurationCount", capped ? CONFIG_COUNT_CAP : configCount);
-        payload.put("configurationCountCapped", capped);
+        // Exact where the server has a model counter. Without one the products
+        // are walked, and a very large line would take minutes and stall the
+        // request, so the walk is bounded and the count shown as "N+".
+        // The text form is there because a count can exceed what a JSON number
+        // keeps exactly once the page has parsed it.
+        ProductCounts.Count count = productCounts.forDisplay(model);
+        payload.put("configurationCount", count.count());
+        payload.put("configurationCountText", count.count().toString());
+        payload.put("configurationCountCapped", count.capped());
+        payload.put("ganakAvailable", productCounts.isGanakAvailable());
         payload.put("allProductsAllowed", AllProductsTestGenerator.isAllProductsAllowed(model));
         payload.put("allProductsBlockedReason", AllProductsTestGenerator.blockReason(model));
         payload.put("maxSampleSize", SampledProductsTestGenerator.MAX_SAMPLE_SIZE);

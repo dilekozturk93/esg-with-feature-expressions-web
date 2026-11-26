@@ -131,9 +131,13 @@ def api_items(sequences: list[list[str]], level: int) -> Counter:
     for seq in sequences:
         for token in seq:
             parts = [base(p) for p in token.split(":")]
-            if len(parts) != expected_parts:
+            # A token shorter than the level's is not an error: the corrected
+            # transformation keeps a complete sequence that is shorter than the
+            # coverage length as it is. It has no counterpart in ground truth
+            # recorded before that correction, and shows up as a mismatch.
+            if len(parts) > expected_parts:
                 raise ValueError(
-                    f"L={level} expected {expected_parts}-component token, got {token!r}")
+                    f"L={level} expected at most {expected_parts}-component token, got {token!r}")
             if level in (1, 2):
                 items[parts[0]] += 1
             else:

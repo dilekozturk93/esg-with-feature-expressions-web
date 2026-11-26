@@ -148,10 +148,11 @@ public class EsgFxModelLoader {
                     "No ESG-Fx was found in the uploaded file. It should be an .mxe graph.");
         }
 
-        // A feature only reaches the engine through the events it labels: the
+        // A feature only reaches generation through the events it labels: the
         // expression map is built from the ESG-Fx, so a concrete feature no event
-        // mentions has no variable, and the solver rejects the clause that would
-        // refer to it. Caught here, it is an answer rather than a server error.
+        // mentions cannot be selected or shown, while the feature model would
+        // still count the products that differ in it. Caught here, it is an
+        // answer rather than a list of products that look the same.
         List<String> unusedFeatures = new ArrayList<>();
         for (Feature feature : model.getFeatureModel().getFeatureSet()) {
             if (!feature.isAbstract() && !model.getFeatureExpressionMap().containsKey(feature.getName())) {

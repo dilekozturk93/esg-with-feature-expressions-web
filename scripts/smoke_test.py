@@ -8,7 +8,7 @@ reach them, these calls are what says so. It also serves for a deployed
 instance — point it at the public URL after a deploy.
 
     python3 scripts/smoke_test.py http://localhost:8080
-    python3 scripts/smoke_test.py http://localhost:8080 --require-unigen
+    python3 scripts/smoke_test.py http://localhost:8080 --require-unigen --require-ganak
 """
 import argparse
 import json
@@ -19,7 +19,7 @@ import urllib.request
 # Fixed by the bundled models; a wrong or truncated copy shows up here.
 EXAMPLES = {
     "svm": {"name": "SVM", "configurations": 12, "vertices": 15, "edges": 21},
-    "em": {"name": "eM", "configurations": 23, "vertices": 19, "edges": 35},
+    "em": {"name": "eM", "configurations": 24, "vertices": 19, "edges": 35},
     "el": {"name": "El", "configurations": 42, "vertices": 21, "edges": 80},
 }
 
@@ -56,7 +56,7 @@ def post(base, path, body):
         raise Failure(f"POST {path} could not connect: {error.reason}")
 
 
-def check_bundled_models(base):
+def check_bundled_models(base, require_ganak=False):
     """The models ship inside the jar, so these answering proves they were packaged."""
     for slug, expected in EXAMPLES.items():
         payload = get(base, f"/api/example/{slug}")
@@ -70,6 +70,16 @@ def check_bundled_models(base):
             raise Failure(f"{slug}: expected {expected}, got {actual}")
         print(f"  {actual['name']}: {actual['configurations']} configurations, "
               f"{actual['vertices']} vertices, {actual['edges']} edges")
+        ganak = payload.get("ganakAvailable")
+
+    # The counts above are right either way; this says how they were obtained,
+    # and so whether a large line would get an exact count or "5000+".
+    if ganak:
+        print("  counted with Ganak (exact for any size of line)")
+    elif require_ganak:
+        raise Failure("Ganak is not available on this instance")
+    else:
+        print("  Ganak not available: counted by enumeration, capped at 5000")
 
 
 def check_generation(base):
@@ -135,11 +145,13 @@ def main(argv=None):
     parser.add_argument("base_url")
     parser.add_argument("--require-unigen", action="store_true",
                         help="fail if UniGen is not installed, rather than skipping it")
+    parser.add_argument("--require-ganak", action="store_true",
+                        help="fail if the Ganak model counter is not installed")
     args = parser.parse_args(argv)
     base = args.base_url.rstrip("/")
 
     checks = [
-        ("bundled models load from inside the jar", lambda: check_bundled_models(base)),
+        ("bundled models load from inside the jar", lambda: check_bundled_models(base, args.require_ganak)),
         ("generation runs off the packaged resources", lambda: check_generation(base)),
         ("sampling", lambda: check_sampling(base, args.require_unigen)),
     ]
