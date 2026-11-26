@@ -2,9 +2,8 @@ package tr.edu.iyte.esgfx.web.controller;
 
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 
 import org.springframework.http.HttpStatus;
@@ -40,15 +39,18 @@ public class GenerationController {
     private final MultiProductTestGenerator multiProductGenerator;
     private final AllProductsTestGenerator allProductsGenerator;
     private final SampledProductsTestGenerator sampledProductsGenerator;
+    private final GenerationRunner runner;
 
     public GenerationController(SingleProductTestGenerator generator,
             MultiProductTestGenerator multiProductGenerator,
             AllProductsTestGenerator allProductsGenerator,
-            SampledProductsTestGenerator sampledProductsGenerator) {
+            SampledProductsTestGenerator sampledProductsGenerator,
+            GenerationRunner runner) {
         this.generator = generator;
         this.multiProductGenerator = multiProductGenerator;
         this.allProductsGenerator = allProductsGenerator;
         this.sampledProductsGenerator = sampledProductsGenerator;
+        this.runner = runner;
     }
 
     @PostMapping
@@ -57,39 +59,8 @@ public class GenerationController {
                 request.featureSelection() == null ? Map.of() : request.featureSelection();
         int productId = request.productId() == null ? DEFAULT_PRODUCT_ID : request.productId();
 
-        CompletableFuture<TestGenerationResult> future = CompletableFuture.supplyAsync(() -> {
-            try {
-                return generator.generate(request.toModelSource(), featureSelection, productId,
-                        request.coverageLength());
-            } catch (RuntimeException e) {
-                throw e;
-            } catch (Exception e) {
-                throw new RuntimeException(e);
-            }
-        });
-
-        try {
-            TestGenerationResult result = future.orTimeout(GENERATION_TIMEOUT_SECONDS, TimeUnit.SECONDS).join();
-            return ResponseEntity.ok(result);
-        } catch (CompletionException ex) {
-            Throwable cause = ex.getCause();
-            if (cause instanceof TimeoutException) {
-                return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                        .body(Map.of("error", "Generation timed out after " + GENERATION_TIMEOUT_SECONDS + " seconds"));
-            }
-            if (cause instanceof InvalidConfigurationException invalid) {
-                return ResponseEntity.badRequest()
-                        .body(Map.of("valid", false, "errors", invalid.getErrors()));
-            }
-            if (cause instanceof InvalidModelException) {
-                return ResponseEntity.badRequest().body(Map.of("error", cause.getMessage()));
-            }
-            if (cause instanceof IllegalArgumentException) {
-                return ResponseEntity.badRequest()
-                        .body(Map.of("error", cause.getMessage()));
-            }
-            throw ex;
-        }
+        return respond(() -> generator.generate(request.toModelSource(), featureSelection, productId,
+                request.coverageLength()), GENERATION_TIMEOUT_SECONDS);
     }
 
     @PostMapping("/multi")
@@ -97,100 +68,52 @@ public class GenerationController {
         List<Map<String, Boolean>> selections =
                 request.products() == null ? List.of() : request.products();
 
-        CompletableFuture<TimedResults> future = CompletableFuture.supplyAsync(() -> {
-            try {
-                long start = System.nanoTime();
-                List<TestGenerationResult> results = multiProductGenerator.generate(request.toModelSource(), selections, request.coverageLength());
-                return new TimedResults(results, (System.nanoTime() - start) / 1_000_000);
-            } catch (RuntimeException e) {
-                throw e;
-            } catch (Exception e) {
-                throw new RuntimeException(e);
-            }
-        });
-
-        try {
-            TimedResults timed = future.orTimeout(ALL_PRODUCTS_TIMEOUT_SECONDS, TimeUnit.SECONDS).join();
-            return ResponseEntity.ok(timed.body());
-        } catch (CompletionException ex) {
-            Throwable cause = ex.getCause();
-            if (cause instanceof TimeoutException) {
-                return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(
-                        "error", "Generation timed out after " + ALL_PRODUCTS_TIMEOUT_SECONDS + " seconds"));
-            }
-            if (cause instanceof InvalidConfigurationException invalid) {
-                return ResponseEntity.badRequest()
-                        .body(Map.of("valid", false, "errors", invalid.getErrors()));
-            }
-            if (cause instanceof InvalidModelException) {
-                return ResponseEntity.badRequest().body(Map.of("error", cause.getMessage()));
-            }
-            if (cause instanceof IllegalArgumentException) {
-                return ResponseEntity.badRequest().body(Map.of("error", cause.getMessage()));
-            }
-            throw ex;
-        }
+        return respond(() -> {
+            long start = System.nanoTime();
+            List<TestGenerationResult> results = multiProductGenerator.generate(request.toModelSource(), selections, request.coverageLength());
+            return new TimedResults(results, (System.nanoTime() - start) / 1_000_000).body();
+        }, ALL_PRODUCTS_TIMEOUT_SECONDS);
     }
 
     @PostMapping("/sampled")
     public ResponseEntity<?> generateSampled(@RequestBody GenerateSampledRequest request) {
-        CompletableFuture<TimedResults> future = CompletableFuture.supplyAsync(() -> {
-            try {
-                long start = System.nanoTime();
-                List<TestGenerationResult> results = sampledProductsGenerator.generate(request.toModelSource(), request.sampleSize(),
-                        request.seed(), request.sampler(), request.coverageLength());
-                return new TimedResults(results, (System.nanoTime() - start) / 1_000_000);
-            } catch (RuntimeException e) {
-                throw e;
-            } catch (Exception e) {
-                throw new RuntimeException(e);
-            }
-        });
-
-        try {
-            TimedResults timed = future.orTimeout(ALL_PRODUCTS_TIMEOUT_SECONDS, TimeUnit.SECONDS).join();
-            return ResponseEntity.ok(timed.body());
-        } catch (CompletionException ex) {
-            Throwable cause = ex.getCause();
-            if (cause instanceof TimeoutException) {
-                return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(
-                        "error", "Generation timed out after " + ALL_PRODUCTS_TIMEOUT_SECONDS + " seconds"));
-            }
-            if (cause instanceof SamplerUnavailableException) {
-                return ResponseEntity.badRequest().body(Map.of("error", cause.getMessage()));
-            }
-            if (cause instanceof InvalidModelException) {
-                return ResponseEntity.badRequest().body(Map.of("error", cause.getMessage()));
-            }
-            if (cause instanceof IllegalArgumentException) {
-                return ResponseEntity.badRequest().body(Map.of("error", cause.getMessage()));
-            }
-            throw ex;
-        }
+        return respond(() -> {
+            long start = System.nanoTime();
+            List<TestGenerationResult> results = sampledProductsGenerator.generate(request.toModelSource(), request.sampleSize(),
+                    request.seed(), request.sampler(), request.coverageLength());
+            return new TimedResults(results, (System.nanoTime() - start) / 1_000_000).body();
+        }, ALL_PRODUCTS_TIMEOUT_SECONDS);
     }
 
     @PostMapping("/all")
     public ResponseEntity<?> generateAll(@RequestBody GenerateAllRequest request) {
-        CompletableFuture<TimedResults> future = CompletableFuture.supplyAsync(() -> {
-            try {
-                long start = System.nanoTime();
-                List<TestGenerationResult> results = allProductsGenerator.generate(request.toModelSource(), request.coverageLength());
-                return new TimedResults(results, (System.nanoTime() - start) / 1_000_000);
-            } catch (RuntimeException e) {
-                throw e;
-            } catch (Exception e) {
-                throw new RuntimeException(e);
-            }
-        });
+        return respond(() -> {
+            long start = System.nanoTime();
+            List<TestGenerationResult> results = allProductsGenerator.generate(request.toModelSource(), request.coverageLength());
+            return new TimedResults(results, (System.nanoTime() - start) / 1_000_000).body();
+        }, ALL_PRODUCTS_TIMEOUT_SECONDS);
+    }
 
+    /**
+     * Runs one generation under its time limit and turns the outcome into a
+     * response. Each failure below can only come from the modes that raise it,
+     * so one mapping serves all four endpoints.
+     */
+    private ResponseEntity<?> respond(Callable<?> work, long timeoutSeconds) {
         try {
-            TimedResults timed = future.orTimeout(ALL_PRODUCTS_TIMEOUT_SECONDS, TimeUnit.SECONDS).join();
-            return ResponseEntity.ok(timed.body());
-        } catch (CompletionException ex) {
+            return ResponseEntity.ok(runner.run(work, timeoutSeconds));
+        } catch (TimeoutException ex) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("error", "Generation timed out after " + timeoutSeconds + " seconds"));
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("error", "Generation was interrupted"));
+        } catch (ExecutionException ex) {
             Throwable cause = ex.getCause();
-            if (cause instanceof TimeoutException) {
-                return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(
-                        "error", "Generation timed out after " + ALL_PRODUCTS_TIMEOUT_SECONDS + " seconds"));
+            if (cause instanceof InvalidConfigurationException invalid) {
+                return ResponseEntity.badRequest()
+                        .body(Map.of("valid", false, "errors", invalid.getErrors()));
             }
             if (cause instanceof TooManyConfigurationsException tooMany) {
                 return ResponseEntity.badRequest().body(Map.of(
@@ -198,13 +121,18 @@ public class GenerationController {
                         "configurationCount", tooMany.getConfigurationCount(),
                         "limit", tooMany.getLimit()));
             }
-            if (cause instanceof InvalidModelException) {
+            if (cause instanceof SamplerUnavailableException
+                    || cause instanceof InvalidModelException
+                    || cause instanceof IllegalArgumentException) {
                 return ResponseEntity.badRequest().body(Map.of("error", cause.getMessage()));
             }
-            if (cause instanceof IllegalArgumentException) {
-                return ResponseEntity.badRequest().body(Map.of("error", cause.getMessage()));
+            if (cause instanceof RuntimeException runtime) {
+                throw runtime;
             }
-            throw ex;
+            if (cause instanceof Error error) {
+                throw error;
+            }
+            throw new IllegalStateException(cause);
         }
     }
 
