@@ -39,6 +39,12 @@ public class EsgFxModelLoader {
             "eM", new ExampleFiles("examples/eM/eM_ESGFx.mxe", "examples/eM/configs/model.xml"),
             "El", new ExampleFiles("examples/El/El_ESGFx.mxe", "examples/El/configs/model.xml"));
 
+    private final UvlConverter uvlConverter;
+
+    public EsgFxModelLoader(UvlConverter uvlConverter) {
+        this.uvlConverter = uvlConverter;
+    }
+
     public LoadedSplModel load(String shortName) {
         ExampleFiles files = examplesFor(shortName);
         try {
@@ -58,8 +64,8 @@ public class EsgFxModelLoader {
     /**
      * Loads a model supplied with the request.
      */
-    public LoadedSplModel loadFromContent(String featureModelXml, String esgFxXml) {
-        requireWithinLimit(featureModelXml, "Feature model");
+    public LoadedSplModel loadFromContent(String featureModel, String esgFxXml) {
+        String featureModelXml = asFeatureIdeXml(featureModel);
         requireWithinLimit(esgFxXml, "ESG-Fx");
         // The engine's own XML parsers resolve external entities, so an upload
         // that declares a DOCTYPE could read a file off the server or reach out
@@ -69,6 +75,10 @@ public class EsgFxModelLoader {
         // ever handed to the engine.
         rejectExternalEntities(featureModelXml, "Feature model");
         rejectExternalEntities(esgFxXml, "ESG-Fx");
+        requireRootElement(featureModelXml, "Feature model", "a FeatureIDE feature model",
+                "featureModel", "extendedFeatureModel");
+        requireRootElement(esgFxXml, "ESG-Fx", "an ESG-Fx (a Test Suite Designer .mxe file, "
+                + "or an ESG-Fx.xml downloaded from this tool)", "mxGraphModel");
         try {
             return stageAndLoad(featureModelXml, esgFxXml);
         } catch (InvalidModelException | IllegalStateException e) {
@@ -78,6 +88,24 @@ public class EsgFxModelLoader {
                     "The uploaded files could not be read as a feature model and an ESG-Fx. "
                             + rootMessage(e));
         }
+    }
+
+    /**
+     * A feature model as it was handed in, as the FeatureIDE XML everything
+     * else reads. A model in the Universal Variability Language is translated;
+     * FeatureIDE XML is returned as it is. This is the one place the two
+     * formats meet, so every request that carries a model accepts either.
+     */
+    public String asFeatureIdeXml(String featureModel) {
+        return read(featureModel).featureIdeXml();
+    }
+
+    /** The same, together with what the translation of a UVL model left out or rewrote. */
+    public UvlConverter.Translation read(String featureModel) {
+        requireWithinLimit(featureModel, "Feature model");
+        return UvlConverter.looksLikeUvl(featureModel)
+                ? uvlConverter.translate(featureModel)
+                : new UvlConverter.Translation(featureModel, List.of());
     }
 
     /**
@@ -187,6 +215,15 @@ public class EsgFxModelLoader {
      * malformed file.
      */
     private static void rejectExternalEntities(String xml, String what) {
+        // Looked for in the text first. The parser below also refuses a document
+        // type, but depending on where the declaration sits it does so with an
+        // internal error ("Scanner State 24 not Recognized") that tells the
+        // reader nothing.
+        if (xml.toLowerCase(java.util.Locale.ROOT).contains("<!doctype")) {
+            throw new InvalidModelException(what + " must not declare a document type "
+                    + "(<!DOCTYPE ...>). It is not needed for a feature model or an ESG-Fx, "
+                    + "and it is a common vehicle for reading files off the server.");
+        }
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
         try {
             factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
@@ -211,6 +248,38 @@ public class EsgFxModelLoader {
             // itself could not run, treat the upload as unsafe.
             throw new InvalidModelException("Could not validate " + what
                     + " before loading it. " + rootMessage(e));
+        }
+    }
+
+    /**
+     * A file of the wrong kind is named as such. The engine's readers assume
+     * they were given the right kind of file, so a well-formed XML file that is
+     * something else reached them and failed deep inside, with a message about
+     * the reader and not about the file, and sometimes one that blamed the
+     * other file of the pair.
+     */
+    private static void requireRootElement(String xml, String what, String expected, String... rootNames) {
+        String root;
+        try {
+            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            factory.setXIncludeAware(false);
+            factory.setExpandEntityReferences(false);
+            javax.xml.parsers.DocumentBuilder builder = factory.newDocumentBuilder();
+            // The parser otherwise prints the error to the server's log as well.
+            builder.setErrorHandler(null);
+            root = builder.parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)))
+                    .getDocumentElement().getNodeName();
+        } catch (org.xml.sax.SAXException e) {
+            throw new InvalidModelException(what + " file is not well-formed XML, so it cannot be "
+                    + expected + ". " + rootMessage(e));
+        } catch (Exception e) {
+            throw new InvalidModelException("Could not read " + what + " file. " + rootMessage(e));
+        }
+        if (!List.of(rootNames).contains(root)) {
+            throw new InvalidModelException(what + " file is not " + expected + ": its outermost element is <"
+                    + root + ">, where <" + rootNames[0] + "> is expected.");
         }
     }
 

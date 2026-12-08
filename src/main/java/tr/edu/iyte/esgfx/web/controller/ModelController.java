@@ -1,5 +1,6 @@
 package tr.edu.iyte.esgfx.web.controller;
 
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.http.ResponseEntity;
@@ -14,6 +15,7 @@ import tr.edu.iyte.esgfx.web.service.EsgFxJsonExporter;
 import tr.edu.iyte.esgfx.web.service.EsgFxModelLoader;
 import tr.edu.iyte.esgfx.web.service.SampledProductsTestGenerator;
 import tr.edu.iyte.esgfx.web.service.SamplerCatalog;
+import tr.edu.iyte.esgfx.web.service.UvlConverter;
 import tr.edu.iyte.esgfx.web.service.InvalidModelException;
 import tr.edu.iyte.esgfx.web.service.ProductCounts;
 
@@ -30,9 +32,11 @@ public class ModelController {
     private final EsgFxJsonExporter exporter;
     private final SamplerCatalog samplers;
     private final ProductCounts productCounts;
+    private final UvlConverter uvlConverter;
 
     public ModelController(EsgFxModelLoader loader, EsgFxJsonExporter exporter, SamplerCatalog samplers,
-            ProductCounts productCounts) {
+            ProductCounts productCounts, UvlConverter uvlConverter) {
+        this.uvlConverter = uvlConverter;
         this.loader = loader;
         this.exporter = exporter;
         this.samplers = samplers;
@@ -42,13 +46,24 @@ public class ModelController {
     @PostMapping
     public ResponseEntity<?> load(@RequestBody UploadRequest request) throws Exception {
         LoadedSplModel model;
+        String featureModelXml;
+        List<String> importNotes;
         try {
-            model = loader.loadFromContent(request.featureModelXml(), request.esgFxXml());
+            // A feature model may come as UVL. It is translated once, here, and
+            // the page is handed the FeatureIDE XML: that is what the editor
+            // reads the tree and the constraints from, and what it sends back.
+            UvlConverter.Translation read = loader.read(request.featureModelXml());
+            featureModelXml = read.featureIdeXml();
+            importNotes = read.notes();
+            model = loader.loadFromContent(featureModelXml, request.esgFxXml());
         } catch (InvalidModelException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
 
-        Map<String, Object> payload = exporter.export("Uploaded", model, request.featureModelXml());
+        Map<String, Object> payload = exporter.export("Uploaded", model, featureModelXml);
+        payload.put("featureModelXml", featureModelXml);
+        // What a UVL model lost or had rewritten in translation; empty for XML.
+        payload.put("importNotes", importNotes);
         // Exact where the server has a model counter. Without one the products
         // are walked, and a very large line would take minutes and stall the
         // request, so the walk is bounded and the count shown as "N+".
@@ -67,6 +82,20 @@ public class ModelController {
         return ResponseEntity.ok(payload);
     }
 
+    /** The feature model, given as FeatureIDE XML, in the Universal Variability Language. */
+    @PostMapping("/uvl")
+    public ResponseEntity<?> toUvl(@RequestBody UvlRequest request) {
+        try {
+            String featureModelXml = loader.asFeatureIdeXml(request.featureModelXml());
+            return ResponseEntity.ok(Map.of("uvl", uvlConverter.toUvl(featureModelXml)));
+        } catch (InvalidModelException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
     public record UploadRequest(String featureModelXml, String esgFxXml) {
+    }
+
+    public record UvlRequest(String featureModelXml) {
     }
 }

@@ -4,6 +4,10 @@ package tr.edu.iyte.esgfx.web.service;
  * Where a request's models come from: a bundled example named by its short
  * name, or the file contents themselves. Requests carry the content rather than
  * a server-side handle so that nothing has to survive between them.
+ *
+ * <p>{@code featureModelXml} keeps its name from when FeatureIDE XML was the
+ * only format; it may equally hold a model in the Universal Variability
+ * Language, which the loader translates.
  */
 public record ModelSource(String splName, String featureModelXml, String esgFxXml) {
 

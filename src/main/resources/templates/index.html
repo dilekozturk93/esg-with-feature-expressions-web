@@ -72,10 +72,21 @@
     <div id="error-banner"
          class="hidden mt-5 rounded-lg border border-red-300 bg-red-50 text-red-800 px-4 py-3 text-sm"></div>
 
+    <div id="notice-banner"
+         class="hidden mt-5 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 px-4 py-3 text-sm"></div>
+
     <section id="editor" class="hidden mt-5 bg-white rounded-lg border border-slate-200">
         <div class="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
             <h2 class="font-medium">Model editor</h2>
             <div class="flex items-center gap-2">
+                <button id="editor-undo" type="button" disabled title="Undo the last change (Ctrl/Cmd+Z)"
+                        class="text-xs px-2 py-1 rounded border border-slate-300 hover:bg-slate-50 opacity-40 cursor-not-allowed">
+                    &#8630; Undo
+                </button>
+                <button id="editor-redo" type="button" disabled title="Redo (Ctrl/Cmd+Shift+Z)"
+                        class="text-xs px-2 py-1 rounded border border-slate-300 hover:bg-slate-50 opacity-40 cursor-not-allowed">
+                    &#8631; Redo
+                </button>
                 <select id="editor-preset"
                         class="border border-slate-300 rounded px-2 py-1 text-xs bg-white">
                     <option value="">Start from&hellip;</option>
@@ -88,6 +99,7 @@
                         class="border border-slate-300 rounded px-2 py-1 text-xs bg-white">
                     <option value="">Download&hellip;</option>
                     <option value="fm-xml">Feature model &mdash; FM.xml</option>
+                    <option value="fm-uvl">Feature model &mdash; FM.uvl</option>
                     <option value="esg-xml">ESG-Fx &mdash; ESG-Fx.xml</option>
                     <option value="fm-png">Feature model &mdash; PNG</option>
                     <option value="fm-jpg">Feature model &mdash; JPG</option>
@@ -106,13 +118,13 @@
         <div class="px-4 py-3 border-b border-slate-200 flex flex-wrap items-end gap-3 text-sm">
             <span class="text-slate-600 mr-1">Draw from scratch below, or import a model to edit:</span>
             <label>
-                <span class="block text-slate-500 text-xs mb-1">Feature model (.xml)</span>
-                <input id="import-fm-file" type="file" accept=".xml,text/xml"
+                <span class="block text-slate-500 text-xs mb-1">Feature model (.xml or .uvl)</span>
+                <input id="import-fm-file" type="file" accept=".xml,.uvl,text/xml"
                        class="text-xs file:mr-2 file:rounded file:border file:border-slate-300
                               file:bg-white file:px-2 file:py-1 file:text-xs"/>
             </label>
             <label>
-                <span class="block text-slate-500 text-xs mb-1">ESG-Fx (.mxe)</span>
+                <span class="block text-slate-500 text-xs mb-1">ESG-Fx (.mxe or .xml)</span>
                 <input id="import-esg-file" type="file" accept=".mxe,.xml,text/xml"
                        class="text-xs file:mr-2 file:rounded file:border file:border-slate-300
                               file:bg-white file:px-2 file:py-1 file:text-xs"/>
@@ -227,6 +239,14 @@
                 </div>
             </div>
             <div id="feature-model" class="h-[620px]"></div>
+            <div id="feature-constraints" class="hidden px-4 py-3 border-t border-slate-200 text-xs text-slate-700">
+                <div class="text-slate-500 mb-1.5">
+                    Cross-tree constraints (<span id="stat-constraints">0</span>)</div>
+                <ul id="feature-constraint-list" class="space-y-1"></ul>
+                <div class="text-slate-500 mt-2">
+                    &rArr; requires &middot; &hArr; if and only if (each side requires the other)
+                    &middot; &not; not &middot; &and; and &middot; &or; or</div>
+            </div>
             <div class="px-4 py-3 border-t border-slate-200 flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-600">
                 <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm" style="background:#1e293b"></span>root</span>
                 <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm" style="background:#0f766e"></span>mandatory</span>
@@ -265,6 +285,7 @@
                             <span class="block text-slate-600 mb-1">Sample size</span>
                             <input id="sample-size" type="number" min="1" value="5"
                                    class="w-24 border border-slate-300 rounded-md px-2 py-1.5 text-sm"/>
+                            <span id="sample-size-hint" class="block text-xs text-amber-700"></span>
                         </label>
                         <label class="text-sm">
                             <span class="block text-slate-600 mb-1">Seed</span>
@@ -461,7 +482,8 @@
                 <li>
                     <strong>Choose a model.</strong> Open <em>Built-in Models</em> for a bundled
                     example (Soda Vending Machine, e-Mail, Elevator), or <em>Draw</em> to build one
-                    from scratch or import your own <code>FM.xml</code> + <code>ESG-Fx.mxe</code>.
+                    from scratch or import your own feature model (<code>FM.xml</code> from FeatureIDE, or
+                    <code>FM.uvl</code> in the Universal Variability Language) + <code>ESG-Fx.mxe</code>.
                 </li>
                 <li>
                     <strong>Pick what to generate</strong>, under <em>Product configuration</em>:
@@ -488,7 +510,7 @@
                 ESG-Fx as forms or directly on the canvas; the product panel follows your drawing
                 live. Every event needs a feature expression, and <code>[</code> / <code>]</code> mark
                 where a run may begin and end. Download the result as <code>FM.xml</code>,
-                <code>ESG-Fx.xml</code>, or an image.
+                <code>FM.uvl</code>, <code>ESG-Fx.xml</code>, or an image.
             </p>
 
             <p class="text-xs text-slate-500">
@@ -568,12 +590,12 @@
                     <text x="437" y="129">serveTea</text>
                 </g>
                 <g fill="#fcd34d" font-size="10" text-anchor="middle">
-                    <text x="108" y="109">!FreeDrinks</text>
-                    <text x="222" y="109">!FreeDrinks</text>
-                    <text x="330" y="74">Soda</text>
-                    <text x="330" y="144">Tea</text>
-                    <text x="437" y="74">Soda</text>
-                    <text x="437" y="144">Tea</text>
+                    <text x="108" y="109">/ !FreeDrinks</text>
+                    <text x="222" y="109">/ !FreeDrinks</text>
+                    <text x="330" y="74">/ Soda</text>
+                    <text x="330" y="144">/ Tea</text>
+                    <text x="437" y="74">/ Soda</text>
+                    <text x="437" y="144">/ Tea</text>
                 </g>
 
                 <g transform="translate(520,97)">
@@ -585,7 +607,9 @@
 
             <p>
                 <strong>Reading it.</strong> Each box carries the event name in white and
-                its feature expression underneath in amber. A feature expression restricts
+                its feature expression underneath in amber, after the slash that separates
+                the two (<code>soda</code> <code>/&nbsp;Soda</code> is the event
+                <em>soda</em> with the feature expression <em>Soda</em>). A feature expression restricts
                 its event to the products that satisfy it: <code>soda</code> and
                 <code>serveSoda</code> are labelled <em>Soda</em>, so they occur only in
                 products that have the <em>Soda</em> feature. A leading <code>!</code> is

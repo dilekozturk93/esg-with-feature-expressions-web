@@ -111,7 +111,9 @@ and without Ganak.
 ## Using it
 
 1. **Choose a model** — a bundled example under *Built-in Models*, or *Draw* to
-   build one from scratch or import your own `FM.xml` + `ESG-Fx.mxe`.
+   build one from scratch or import your own feature model + `ESG-Fx.mxe`. The
+   feature model can be FeatureIDE XML (`FM.xml`) or a model in the Universal
+   Variability Language (`FM.uvl`); see *Feature model formats* below.
 2. **Pick what to generate** — a specific product, a sample, or all products.
 3. **Choose a coverage criterion.**
 4. **Generate** — read the suite on the right, click a row to highlight its path
@@ -129,12 +131,63 @@ test-generation engine is a separate research codebase, included as the
 not reimplement generation. All front-end libraries are served from the
 application, so it runs without internet access.
 
+## Feature model formats
+
+A feature model is read from FeatureIDE XML or from the
+[Universal Variability Language](https://universal-variability-language.github.io)
+(UVL), and a model drawn or imported in the editor can be downloaded in either.
+UVL is translated to FeatureIDE XML as it comes in, by the UVL project's own
+parser, so the rest of the tool sees one format; the API accepts UVL wherever
+it accepts a feature model.
+
+What is supported is UVL's Boolean level, which is what a FeatureIDE model can
+say: mandatory, optional, or and alternative groups, the `abstract` attribute,
+and constraints over features built from `!`, `&`, `|`, `=>` and `<=>`. Group
+cardinalities are read when they amount to one of the four group kinds
+(`[1..*]`, `[1..1]`, `[0..*]`, all of *n*). Typed features, feature
+cardinalities, arithmetic and aggregate constraints, other group cardinalities
+and imports are refused with a message that names the construct. Other
+attributes are ignored.
+
+Two notes on the translation:
+
+- A FeatureIDE feature has one kind of group. For a UVL feature with several
+  groups, of which one is an or or an alternative group, the members of that
+  group are read as optional children and the group's rule (at least one of
+  them, or exactly one) as constraints. The features and the products are the
+  same; the tree no longer shows them as a group.
+- UVL does not allow a dot in a feature name, so a model with such a name cannot
+  be downloaded as UVL until the feature is renamed.
+
+An import keeps the features and the products of the UVL model, not its text.
+When it leaves something out or rewrites it (attributes, groups read as
+constraints, group cardinalities), the page says so after the import, and the
+answer of `/api/model` lists it under `importNotes`. Comments and the namespace
+are not kept, so keep the original file.
+
+`scripts/uvl_check.py` checks all of this against a running instance.
+
 ## Verification
 
-Generated suites are checked against the per-product test sequences the original
-research pipelines recorded, so the web tool can be shown to reproduce them
-rather than merely to run — **308/308 match** across three lines, 77 products and
-four coverage lengths. `docs/PROGRESS.md` explains what each check establishes.
+Generated suites are checked against the per-product test sequences the
+research pipeline of the engine recorded, so the web tool can be shown to
+reproduce them rather than merely to run: **312 of 312 suites agree**, sequence
+for sequence, across the three built-in lines, their 78 products and the four
+coverage criteria.
+
+  ```bash
+  python3 scripts/compare_with_recorded_suites.py http://localhost:8080 <records>
+  ```
+
+  `<records>` is a collected run of the engine's experiment drivers (the check
+  above used the run of engine commit `70c34e6`). `docs/PROGRESS.md` records the
+  earlier checks, made against the suites of the earlier engine encoding
+  (308 cases, 77 products).
+
+The measurements of the tool (generation time and suite size per product, for
+all products and for samples) are reproduced with `scripts/experiment.py`,
+`scripts/experiment_tesla400.py` and `scripts/suite_sizes.py`; the files of the
+last run are in `results/`. `CHANGELOG.md` lists what changed between versions.
 
 - **Against a running instance**, end to end (bundled models, single/all/sampled
   generation, and UniGen):
@@ -149,7 +202,8 @@ four coverage lengths. `docs/PROGRESS.md` explains what each check establishes.
   failing.
 
 - **`docs/TEST_PLAN.md`** is a manual acceptance checklist covering the
-  interface — the paths a person actually clicks.
+  interface — the paths a person actually clicks. The files it uses are in
+  `docs/test-inputs/`.
 
 ## Archiving as an artifact
 

@@ -42,6 +42,13 @@
             <artifactId>esg-with-feature-expressions</artifactId>
             <version>0.0.1-SNAPSHOT</version>
         </dependency>
+        <!-- Reads the Universal Variability Language, so that a feature model
+             can be imported as .uvl as well as FeatureIDE XML. -->
+        <dependency>
+            <groupId>io.github.universal-variability-language</groupId>
+            <artifactId>uvl-metamodel</artifactId>
+            <version>1.0</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>

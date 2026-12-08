@@ -63,14 +63,17 @@ const featureModelStyle = [
 
 // An ESG-Fx vertex is an event together with its feature expression; drawing
 // the event name alone makes the graph, and every image exported from it, look
-// like a plain ESG. The expression goes on a second line, in display names.
+// like a plain ESG. The expression goes on a second line, in display names,
+// after the slash the notation writes between the two: an event and a feature
+// can share a name (soda / soda), and without the slash that reads as a
+// repetition.
 function esgFxNodeLabel(node) {
     const name = node.data('label');
     const expression = node.data('featureExpression');
     if (node.data('isPseudoStart') || node.data('isPseudoEnd') || !expression) {
         return name;
     }
-    return name + '\n' + expandExpression(expression);
+    return name + '\n/ ' + expandExpression(expression);
 }
 
 const esgFxStyle = [
@@ -181,6 +184,7 @@ let allProducts = null;
 // single-product run, where the product's own time is the whole cost.
 let runTotalTimeMs = null;
 let lastGenerationMode = 'single';
+let lastSampler = 'enumeration';
 let validationTimer = null;
 let drawMode = false;
 
@@ -197,6 +201,32 @@ function showError(message) {
 
 function clearError() {
     errorBanner.classList.add('hidden');
+}
+
+// What an import changed about the model as it was written. Not an error: the
+// model is loaded and its products are the same; the reader is told so that a
+// model downloaded later does not surprise them.
+const noticeBanner = document.getElementById('notice-banner');
+
+function showNotice(lines) {
+    noticeBanner.replaceChildren();
+    const heading = document.createElement('p');
+    heading.className = 'font-medium';
+    heading.textContent = 'The model was imported. Note:';
+    noticeBanner.appendChild(heading);
+    const list = document.createElement('ul');
+    list.className = 'list-disc pl-5 mt-1 space-y-1';
+    lines.forEach((line) => {
+        const item = document.createElement('li');
+        item.textContent = line;
+        list.appendChild(item);
+    });
+    noticeBanner.appendChild(list);
+    noticeBanner.classList.remove('hidden');
+}
+
+function clearNotice() {
+    noticeBanner.classList.add('hidden');
 }
 
 function setStat(id, value) {
@@ -468,6 +498,7 @@ function applyModelPayload(payload) {
 
     renderFeatureModel(payload.featureModel, currentFeatureLabels);
     renderEsgFx(payload.esgFx);
+    renderConstraintList(payload.featureModelXml);
     resetProducts();
 
     // The count is exact where the server has a model counter. Where it has
@@ -494,6 +525,8 @@ function applyModelPayload(payload) {
 }
 
 async function loadExample(name) {
+    // A note belongs to the import it came with, not to the next model.
+    clearNotice();
     clearError();
     hideTooltip();
     clearResults();
@@ -679,7 +712,9 @@ async function validateBlock(block) {
         if (body.valid) {
             setBlockStatus(block, 'valid', 'Configuration is valid.');
         } else {
-            setBlockStatus(block, 'invalid', (body.errors || ['Configuration is not valid.']).join(' '));
+            const broken = violatedConstraints(selectionOfBlock(block));
+            setBlockStatus(block, 'invalid', (body.errors || ['Configuration is not valid.']).join(' ')
+                + (broken.length ? ' Not satisfied: ' + broken.join('; ') + '.' : ''));
         }
     } catch (error) {
         setBlockStatus(block, 'invalid', 'Could not validate the configuration: ' + error.message);
@@ -710,6 +745,14 @@ function stripVertexSuffix(token) {
 // kept for highlighting, which still needs the ids to find the vertices.
 function readableSequence(sequence) {
     return sequence.map((token) => token.split(':').map(stripVertexSuffix).join(':'));
+}
+
+// What a tester runs is a sequence of events, at every coverage level. The
+// engine's triple and quadruple suites come as walks over tuples
+// ("pay:change -> change:soda"); shown that way they read as a different kind
+// of test and their length is one or two short of the events executed.
+function totalEventsOf(result) {
+    return result.testSequences.reduce((sum, sequence) => sum + eventWalkOf(sequence).length, 0);
 }
 
 // L=1 and L=2 sequences carry one event per step. L=3 and L=4 carry overlapping
@@ -850,7 +893,13 @@ function renderProductPicker(products) {
     picker.classList.remove('hidden');
 }
 
+// Times come from the server in whole milliseconds, and a small product is
+// generated in less than one. "0 ms" reads as "not measured", so it is shown as
+// what it is.
 function formatDuration(ms) {
+    if (ms < 1) {
+        return '< 1 ms';
+    }
     return ms < 1000 ? ms + ' ms' : (ms / 1000).toFixed(2) + ' s';
 }
 
@@ -862,7 +911,7 @@ function renderResults(result) {
     document.getElementById('result-coverage').textContent =
         result.coveragePercentage.toFixed(2).replace(/\.00$/, '') + '%';
     document.getElementById('result-sequences').textContent = result.sequenceCount;
-    document.getElementById('result-events').textContent = result.totalEventCount;
+    document.getElementById('result-events').textContent = totalEventsOf(result);
     // For a sample, all products or several products, the headline is what the
     // whole run took; the selected product's own generation time goes under it.
     const productTime = document.getElementById('result-product-time');
@@ -870,11 +919,11 @@ function renderResults(result) {
         document.getElementById('result-time-label').textContent =
             'Total time (' + allProducts.length + ' products)';
         document.getElementById('result-time').textContent = formatDuration(runTotalTimeMs);
-        productTime.textContent = 'This product: ' + result.generationTimeMs + ' ms';
+        productTime.textContent = 'This product: ' + formatDuration(result.generationTimeMs);
         productTime.classList.remove('hidden');
     } else {
         document.getElementById('result-time-label').textContent = 'Generation time';
-        document.getElementById('result-time').textContent = result.generationTimeMs + ' ms';
+        document.getElementById('result-time').textContent = formatDuration(result.generationTimeMs);
         productTime.classList.add('hidden');
     }
     document.getElementById('result-product').textContent = result.productId;
@@ -899,11 +948,12 @@ function renderResults(result) {
 
         const length = document.createElement('td');
         length.className = 'px-4 py-2 text-slate-500 align-top';
-        length.textContent = sequence.length;
+        const walk = eventWalkOf(sequence);
+        length.textContent = walk.length;
 
         const events = document.createElement('td');
         events.className = 'px-4 py-2 font-mono text-xs';
-        events.textContent = readableSequence(sequence).join(' → ');
+        events.textContent = walk.join(' → ');
 
         row.append(number, length, events);
         body.appendChild(row);
@@ -959,6 +1009,7 @@ async function generate() {
         }
 
         lastGenerationMode = mode === 'sampled' ? 'sampled' : (allMode ? 'all' : (multi ? 'multi' : 'single'));
+        lastSampler = request.body.sampler || 'enumeration';
         if (mode === 'sampled' || allMode || multi) {
             allProducts = body.products;
             runTotalTimeMs = typeof body.totalTimeMs === 'number' ? body.totalTimeMs : null;
@@ -975,6 +1026,23 @@ async function generate() {
         generateButton.textContent = originalLabel;
         generateButton.disabled = false;
     }
+}
+
+const COVERAGE_FILE_NAMES = {1: 'event', 2: 'eventcouple', 3: 'eventtriple', 4: 'eventquadruple'};
+
+// A bundled line downloads under its full name (Elevator, not El); a drawn or
+// imported model under the name of its root feature.
+function downloadNameOfModel() {
+    let name = latestResult.splShortName;
+    if (!uploadedModel) {
+        const select = document.getElementById('example-select');
+        const option = select.options[select.selectedIndex];
+        name = option ? option.textContent.replace(/\s*\([^)]*\)\s*$/, '') : name;
+    } else if (currentExample && currentExample.featureModel) {
+        const root = currentExample.featureModel.nodes.filter((node) => node.data.type === 'root')[0];
+        name = root ? root.data.id : name;
+    }
+    return name.trim().replace(/[^A-Za-z0-9_-]+/g, '') || 'model';
 }
 
 function csvCell(value) {
@@ -1004,8 +1072,8 @@ function downloadCsv() {
                 coverageTypeNoun(product.coverageLength),
                 product.coveragePercentage,
                 index + 1,
-                sequence.length,
-                readableSequence(sequence).join(' -> ')
+                eventWalkOf(sequence).length,
+                eventWalkOf(sequence).join(' -> ')
             ]);
         });
     });
@@ -1013,15 +1081,18 @@ function downloadCsv() {
     const csv = rows.map((row) => row.map(csvCell).join(',')).join('\n');
     const url = URL.createObjectURL(new Blob([csv], {type: 'text/csv;charset=utf-8'}));
 
+    // U for UniGen, E for enumeration: two samples of the same size from the
+    // same line would otherwise download under one name.
     const scope = lastGenerationMode === 'all' ? 'allProducts'
-        : (lastGenerationMode === 'sampled' ? 'sample' + products.length
+        : (lastGenerationMode === 'sampled'
+            ? (lastSampler === 'unigen' ? 'U' : 'E') + 'sample' + products.length
             : (lastGenerationMode === 'multi' ? products.length + 'products'
                 : 'P' + latestResult.productId));
 
     const link = document.createElement('a');
     link.href = url;
-    link.download = latestResult.splShortName + '_' + scope
-        + '_L' + latestResult.coverageLength + '.csv';
+    link.download = downloadNameOfModel() + '_' + scope
+        + '_' + COVERAGE_FILE_NAMES[latestResult.coverageLength] + '.csv';
     link.click();
     URL.revokeObjectURL(url);
 }
@@ -1071,15 +1142,17 @@ function updateImportButton() {
 importButton.addEventListener('click', async () => {
     importButton.disabled = true;
     clearError();
+    clearNotice();
     try {
         const [featureModelXml, esgFxXml] = await Promise.all([
             importFeatureModelFile.files[0].text(),
             importEsgFxFile.files[0].text()
         ]);
         // The backend both validates the pair (including the DOCTYPE guard) and
-        // returns it parsed; the raw feature-model XML is passed on so the
-        // editor can recover the cross-tree constraints, which the parsed graph
-        // does not carry.
+        // returns it parsed. It also returns the feature model as FeatureIDE
+        // XML, which is how the editor recovers the cross-tree constraints the
+        // parsed graph does not carry; for a model imported as UVL that XML is
+        // the server's translation, so the file as read here would not do.
         const response = await fetch('/api/model', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
@@ -1089,10 +1162,13 @@ importButton.addEventListener('click', async () => {
         if (!response.ok) {
             throw new Error(payload.error || ('Request failed with status ' + response.status));
         }
-        editorState = editorStateFromPayload(
-            Object.assign({}, payload, {featureModelXml: featureModelXml}));
+        replaceEditorState(editorStateFromPayload(
+            Object.assign({}, payload, {featureModelXml: payload.featureModelXml || featureModelXml})));
         refreshEditor();
         await applyEditorModel();
+        if (payload.importNotes && payload.importNotes.length) {
+            showNotice(payload.importNotes);
+        }
     } catch (error) {
         showError('Could not import the model: ' + error.message);
     } finally {
@@ -1236,7 +1312,14 @@ function serializeFeatureModel() {
     const byName = featuresByName();
     const root = editorState.features[0];
 
+    const written = new Set();
     function emit(feature, isRoot, depth) {
+        // editorProblems refuses a tree with a loop in it before this is
+        // reached; this keeps a loop from ever becoming endless recursion.
+        if (written.has(feature)) {
+            throw new Error('feature ' + feature.name + ' is its own ancestor');
+        }
+        written.add(feature);
         const indent = '  '.repeat(depth + 2);
         const kids = children[feature.name] || [];
         const attributes = [];
@@ -1344,7 +1427,113 @@ function describeRule(rule) {
             return left.textContent + ' excludes ' + right.firstElementChild.textContent;
         }
     }
-    return 'constraint kept from the loaded model';
+    return formatRuleElement(rule);
+}
+
+function describeRuleText(ruleXml) {
+    const parsed = new DOMParser().parseFromString(ruleXml, 'application/xml');
+    const rule = parsed.getElementsByTagName('rule')[0];
+    return rule ? describeRule(rule) : 'constraint kept from the loaded model';
+}
+
+// A FeatureIDE rule as a formula a reader can check a configuration against.
+// Nested uses of the same connective are written flat (a ∨ b ∨ c); anything
+// else nested is parenthesised, so no precedence has to be remembered.
+const RULE_CONNECTIVES = {imp: ' ⇒ ', eq: ' ⇔ ', conj: ' ∧ ', disj: ' ∨ '};
+
+function formatRuleElement(rule, nameOf) {
+    const shown = nameOf || ((name) => name);
+
+    function operands(element, tag) {
+        return Array.from(element.children).reduce((parts, child) =>
+            parts.concat((tag === 'conj' || tag === 'disj') && child.tagName === tag
+                ? operands(child, tag) : [child]), []);
+    }
+
+    function format(element, nested) {
+        const tag = element.tagName;
+        if (tag === 'var') {
+            return shown(element.textContent.trim());
+        }
+        if (tag === 'not' && element.firstElementChild) {
+            return '¬' + format(element.firstElementChild, true);
+        }
+        if (RULE_CONNECTIVES[tag] && element.children.length >= 2) {
+            const text = operands(element, tag).map((child) => format(child, true))
+                .join(RULE_CONNECTIVES[tag]);
+            return nested ? '(' + text + ')' : text;
+        }
+        return 'constraint kept from the loaded model';
+    }
+
+    return rule.firstElementChild ? format(rule.firstElementChild, false)
+        : 'constraint kept from the loaded model';
+}
+
+// The cross-tree constraints are part of the feature model: without them the
+// tree alone does not say why a configuration is refused. They are listed under
+// the tree, for a bundled model, an imported one and one being drawn alike.
+function renderConstraintList(featureModelXml) {
+    const panel = document.getElementById('feature-constraints');
+    const list = document.getElementById('feature-constraint-list');
+    list.replaceChildren();
+    let rules = [];
+    if (featureModelXml) {
+        const parsed = new DOMParser().parseFromString(featureModelXml, 'application/xml');
+        rules = Array.from(parsed.getElementsByTagName('rule'));
+    }
+    rules.forEach((rule) => {
+        const item = document.createElement('li');
+        item.className = 'font-mono';
+        item.textContent = formatRuleElement(rule, displayNameFor);
+        list.appendChild(item);
+    });
+    document.getElementById('stat-constraints').textContent = rules.length;
+    panel.classList.toggle('hidden', rules.length === 0);
+}
+
+// The cross-tree constraints a selection breaks, as the formulas listed under
+// the tree. A refusal then says which rule it comes from. A rule over a feature
+// the selection gives no value for (an abstract one) is left out unless the
+// features it does know already decide it; the server's answer is what counts.
+function violatedConstraints(selection) {
+    const xml = currentExample && currentExample.featureModelXml;
+    if (!xml) {
+        return [];
+    }
+
+    function valueOf(element) {
+        const tag = element.tagName;
+        const parts = Array.from(element.children).map(valueOf);
+        if (tag === 'var') {
+            const name = element.textContent.trim();
+            return Object.prototype.hasOwnProperty.call(selection, name) ? Boolean(selection[name]) : null;
+        }
+        if (tag === 'not' && parts.length === 1) {
+            return parts[0] === null ? null : !parts[0];
+        }
+        if (tag === 'conj') {
+            return parts.some((part) => part === false) ? false
+                : (parts.some((part) => part === null) ? null : true);
+        }
+        if (tag === 'disj') {
+            return parts.some((part) => part === true) ? true
+                : (parts.some((part) => part === null) ? null : false);
+        }
+        if (tag === 'imp' && parts.length === 2) {
+            return parts[0] === false || parts[1] === true ? true
+                : (parts[0] === null || parts[1] === null ? null : false);
+        }
+        if (tag === 'eq' && parts.length === 2) {
+            return parts[0] === null || parts[1] === null ? null : parts[0] === parts[1];
+        }
+        return null;
+    }
+
+    const parsed = new DOMParser().parseFromString(xml, 'application/xml');
+    return Array.from(parsed.getElementsByTagName('rule'))
+        .filter((rule) => rule.firstElementChild && valueOf(rule.firstElementChild) === false)
+        .map((rule) => formatRuleElement(rule, displayNameFor));
 }
 
 function constraintRule(kind, left, right) {
@@ -1368,6 +1557,21 @@ function editorProblems() {
     editorState.features.slice(1).forEach((feature, index) => {
         if (!feature.parent) {
             problems.push('Feature ' + (feature.name || index + 2) + ' has no parent.');
+        } else if (names.indexOf(feature.parent) < 0) {
+            problems.push('Feature ' + feature.name + ' is under ' + feature.parent
+                + ', which is not a feature.');
+        }
+    });
+    // Every feature has to hang from the root. A feature that is its own
+    // ancestor does not, and writing the tree out would never end.
+    if (editorState.features.length && editorState.features[0].parent) {
+        problems.push('The root feature ' + editorState.features[0].name + ' cannot be under another feature.');
+    }
+    const rootName = editorState.features.length ? editorState.features[0].name : '';
+    editorState.features.slice(1).forEach((feature) => {
+        if (feature.parent && feature.name && !isDescendantOf(feature.name, rootName)) {
+            problems.push('Feature ' + feature.name + ' is not connected to the root '
+                + rootName + '.');
         }
     });
 
@@ -1435,14 +1639,74 @@ function editorSelect(options, value, onChange, extraClass) {
     return select;
 }
 
-function editorInput(value, placeholder, onChange, extraClass) {
+function editorInput(value, placeholder, onChange, extraClass, commitOnLeave) {
     const input = document.createElement('input');
     input.type = 'text';
     input.value = value;
     input.placeholder = placeholder;
     input.className = 'border border-slate-300 rounded px-2 py-1 text-xs ' + (extraClass || 'w-28');
-    input.addEventListener('input', () => onChange(input.value));
+    // A value other things refer to by name is taken when the field is left
+    // (or Enter is pressed), not letter by letter: see renameFeature.
+    input.addEventListener(commitOnLeave ? 'change' : 'input', () => onChange(input.value, input));
     return input;
+}
+
+// Children, feature expressions and constraints all refer to a feature by its
+// name, so a rename has to follow through to them. It is applied once, with the
+// finished name. Applied on every keystroke it passed through the half-typed
+// names on the way: clearing the field made the name empty, and the next letter
+// then renamed "the feature with no name", which is also what the root's empty
+// parent looks like. The root became its own parent, and the model could no
+// longer be written out or applied.
+function renameFeature(feature, value, input) {
+    const previous = feature.name;
+    const name = value.trim();
+    if (name === previous) {
+        input.value = previous;
+        return;
+    }
+    const taken = editorState.features.some((other) => other !== feature && other.name === name);
+    if (!name || taken) {
+        input.value = previous;
+        const status = document.getElementById('editor-status');
+        status.className = 'px-4 py-3 border-t border-slate-200 text-sm text-red-700';
+        status.textContent = name
+            ? 'There is already a feature named ' + name + '; the name was left as ' + previous + '.'
+            : 'A feature needs a name; it was left as ' + previous + '.';
+        return;
+    }
+    feature.name = name;
+    editorState.features.forEach((other) => {
+        if (other !== feature && other.parent === previous) {
+            other.parent = name;
+        }
+    });
+    editorState.events.forEach((event) => {
+        if (event.expression === previous) {
+            event.expression = name;
+        } else if (event.expression === '!' + previous) {
+            event.expression = '!' + name;
+        }
+    });
+    (editorState.constraints || []).forEach((constraint) => {
+        if (constraint.editable) {
+            if (constraint.left === previous) {
+                constraint.left = name;
+            }
+            if (constraint.right === previous) {
+                constraint.right = name;
+            }
+            constraint.rule = constraintRule(constraint.kind, constraint.left, constraint.right);
+            constraint.label = constraint.left + ' ' + constraint.kind + ' ' + constraint.right;
+        } else {
+            // A rule kept as written still names the feature.
+            constraint.rule = constraint.rule.replace(/(<var>)([^<]+)(<\/var>)/g,
+                (match, open, variable, close) =>
+                    open + (variable.trim() === previous ? escapeXml(name) : variable) + close);
+            constraint.label = describeRuleText(constraint.rule);
+        }
+    });
+    refreshEditor();
 }
 
 function removeButton(onClick) {
@@ -1465,38 +1729,8 @@ function renderFeatureEditorRows() {
         const row = document.createElement('div');
         row.className = 'flex flex-wrap items-center gap-2';
 
-        row.appendChild(editorInput(feature.name, 'name', (value) => {
-            // Children, feature expressions and constraints all name the feature,
-            // so a rename has to follow through.
-            const previous = feature.name;
-            feature.name = value;
-            editorState.features.forEach((other) => {
-                if (other.parent === previous) {
-                    other.parent = value;
-                }
-            });
-            editorState.events.forEach((event) => {
-                if (event.expression === previous) {
-                    event.expression = value;
-                } else if (event.expression === '!' + previous) {
-                    event.expression = '!' + value;
-                }
-            });
-            (editorState.constraints || []).forEach((constraint) => {
-                if (!constraint.editable) {
-                    return;
-                }
-                if (constraint.left === previous) {
-                    constraint.left = value;
-                }
-                if (constraint.right === previous) {
-                    constraint.right = value;
-                }
-                constraint.rule = constraintRule(constraint.kind, constraint.left, constraint.right);
-                constraint.label = constraint.left + ' ' + constraint.kind + ' ' + constraint.right;
-            });
-            scheduleEditorChange();
-        }));
+        row.appendChild(editorInput(feature.name, 'name',
+            (value, input) => renameFeature(feature, value, input), null, true));
 
         if (index === 0) {
             const rootTag = document.createElement('span');
@@ -1510,7 +1744,10 @@ function renderFeatureEditorRows() {
             row.appendChild(under);
 
             const parentSelect = editorSelect(
-                names.filter((name) => name !== feature.name).map((name) => ({value: name, label: name})),
+                // Not itself and nothing below it: either would cut the subtree
+                // off from the root.
+                names.filter((name) => !isDescendantOf(name, feature.name))
+                    .map((name) => ({value: name, label: name})),
                 feature.parent, (value) => { feature.parent = value; scheduleEditorChange(); },
                 'max-w-[10rem]');
             parentSelect.title = feature.parent;
@@ -1644,18 +1881,33 @@ function renderEventAndEdgeRows() {
         const row = document.createElement('div');
         row.className = 'flex flex-wrap items-center gap-2';
 
-        row.appendChild(editorInput(event.name, 'event', (value) => {
-            event.name = value;
-            scheduleEditorChange();
-        }));
+        row.appendChild(editorInput(event.name, 'event', (value, input) => {
+            const name = value.trim();
+            if (name !== event.name && vertexExists(name, event.expression, event)) {
+                input.value = event.name;
+                showEditorRefusal('There is already a vertex ' + name + ' / ' + event.expression
+                    + '; the event was left as ' + event.name + '.');
+                return;
+            }
+            event.name = name;
+            refreshEditor();
+        }, null, true));
 
         const slash = document.createElement('span');
         slash.className = 'text-xs text-slate-400';
         slash.textContent = '/';
         row.appendChild(slash);
 
-        row.appendChild(editorSelect(expressionOptions, event.expression,
-            (value) => { event.expression = value; scheduleEditorChange(); }));
+        row.appendChild(editorSelect(expressionOptions, event.expression, (value) => {
+            if (vertexExists(event.name, value, event)) {
+                renderEditor();
+                showEditorRefusal('There is already a vertex ' + event.name + ' / ' + value
+                    + '; the feature expression was left as ' + event.expression + '.');
+                return;
+            }
+            event.expression = value;
+            scheduleEditorChange();
+        }));
 
         row.appendChild(removeButton(() => {
             editorState.events = editorState.events.filter((other) => other !== event);
@@ -1680,7 +1932,7 @@ function renderEventAndEdgeRows() {
         row.className = 'grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-2';
 
         row.appendChild(editorSelect(vertexOptions, edge.source,
-            (value) => { edge.source = value; scheduleEditorChange(); }, 'w-full min-w-0'));
+            (value) => changeEdgeEnd(edge, 'source', value), 'w-full min-w-0'));
 
         const arrow = document.createElement('span');
         arrow.className = 'text-xs text-slate-400';
@@ -1688,7 +1940,7 @@ function renderEventAndEdgeRows() {
         row.appendChild(arrow);
 
         row.appendChild(editorSelect(vertexOptions, edge.target,
-            (value) => { edge.target = value; scheduleEditorChange(); }, 'w-full min-w-0'));
+            (value) => changeEdgeEnd(edge, 'target', value), 'w-full min-w-0'));
 
         row.appendChild(removeButton(() => {
             editorState.edges = editorState.edges.filter((other) => other !== edge);
@@ -1698,6 +1950,63 @@ function renderEventAndEdgeRows() {
 
         edgeRows.appendChild(row);
     });
+}
+
+// A vertex is an event together with its feature expression. The same event
+// may appear under different expressions (e2 / F4 and e2 / !F4), but not twice
+// under the same one. This is checked where a vertex is edited, not on the
+// model as a whole: a model imported with such a repetition stays usable.
+function vertexExists(name, expression, except) {
+    return editorState.events.some((event) =>
+        event !== except && event.name === name && event.expression === expression);
+}
+
+function edgeExists(source, target, except) {
+    return editorState.edges.some((edge) =>
+        edge !== except && edge.source === source && edge.target === target);
+}
+
+function editorVertexName(id) {
+    const event = editorState.events.filter((candidate) => candidate.id === id)[0];
+    return event ? vertexLabel(event) : id;
+}
+
+function showEditorRefusal(message) {
+    const status = document.getElementById('editor-status');
+    status.className = 'px-4 py-3 border-t border-slate-200 text-sm text-red-700';
+    status.textContent = message;
+}
+
+// An ESG-Fx has at most one edge from one vertex to another: a second one adds
+// no behaviour. A row that would repeat an existing edge is put back.
+function changeEdgeEnd(edge, end, value) {
+    const source = end === 'source' ? value : edge.source;
+    const target = end === 'target' ? value : edge.target;
+    if (edgeExists(source, target, edge)) {
+        renderEditor();
+        showEditorRefusal('There is already an edge from ' + editorVertexName(source) + ' to '
+            + editorVertexName(target) + '; the edge was left as it was.');
+        return;
+    }
+    edge[end] = value;
+    scheduleEditorChange();
+}
+
+// A new edge row starts as an edge that is not there yet.
+function addEdgeRow() {
+    const ids = editorState.events.map((event) => event.id);
+    const sources = [PSEUDO_START].concat(ids);
+    const targets = [PSEUDO_END].concat(ids);
+    for (let s = 0; s < sources.length; s++) {
+        for (let t = 0; t < targets.length; t++) {
+            if (sources[s] !== targets[t] && !edgeExists(sources[s], targets[t])) {
+                editorState.edges.push({source: sources[s], target: targets[t]});
+                refreshEditor();
+                return;
+            }
+        }
+    }
+    showEditorRefusal('Every edge these vertices can have is already drawn.');
 }
 
 function renderEditor() {
@@ -1726,10 +2035,15 @@ function reportEditorProblems() {
         applyButton.classList.add('opacity-40', 'cursor-not-allowed');
     } else {
         status.className = 'px-4 py-3 border-t border-slate-200 text-sm text-slate-500';
-        status.textContent = editorState.features.length + ' features, '
-            + editorState.events.length + ' events, ' + editorState.edges.length + ' edges, '
-            + (editorState.constraints || []).length
-            + ' constraints. Valid — the product panel follows the drawing as you edit.';
+        // The ESG-Fx panel counts vertices, pseudo start and end included; the
+        // same number is given here so the two do not seem to disagree.
+        const counted = (count, noun) => count + ' ' + noun + (count === 1 ? '' : 's');
+        status.textContent = counted(editorState.features.length, 'feature') + ', '
+            + counted(editorState.events.length, 'event') + ' ('
+            + (editorState.events.length + 2) + ' vertices with [ and ]), '
+            + counted(editorState.edges.length, 'edge') + ', '
+            + counted((editorState.constraints || []).length, 'constraint')
+            + '. Valid — the product panel follows the drawing as you edit.';
         applyButton.disabled = false;
         applyButton.classList.remove('opacity-40', 'cursor-not-allowed');
     }
@@ -1811,10 +2125,16 @@ function editorStateFromPayload(payload) {
         }
     });
 
+    const seenEdges = new Set();
     const edges = payload.esgFx.edges.map((edge) => ({
         source: idOf[edge.data.source],
         target: idOf[edge.data.target]
-    }));
+    })).filter((edge) => {
+        const key = edge.source + '\u0000' + edge.target;
+        const repeated = seenEdges.has(key);
+        seenEdges.add(key);
+        return !repeated;
+    });
 
     // Constraints name features too; rename the variables inside each rule and
     // re-derive its label from the renamed rule so the two stay in step.
@@ -1844,10 +2164,7 @@ document.getElementById('add-feature').addEventListener('click', () => {
 
 document.getElementById('add-event').addEventListener('click', addEventVertex);
 
-document.getElementById('add-edge').addEventListener('click', () => {
-    editorState.edges.push({source: PSEUDO_START, target: PSEUDO_END});
-    refreshEditor();
-});
+document.getElementById('add-edge').addEventListener('click', addEdgeRow);
 
 document.getElementById('add-constraint').addEventListener('click', () => {
     const names = featureNames();
@@ -1870,7 +2187,27 @@ document.getElementById('sample-size').addEventListener('input', (event) => {
     event.target.dataset.userSet = 'true';
 });
 
+// The field's max only stops the arrows; a typed number goes past it. It is
+// brought back into range when the field is left, so the limit is seen here
+// and not as a refused request.
+document.getElementById('sample-size').addEventListener('change', (event) => {
+    const input = event.target;
+    const ceiling = Number(input.max) || 1;
+    const typed = Math.floor(Number(input.value));
+    input.value = Math.max(1, Math.min(Number.isFinite(typed) ? typed : 1, ceiling));
+    document.getElementById('sample-size-hint').textContent = typed > ceiling
+        ? 'At most ' + ceiling.toLocaleString() + ' here.' : '';
+});
+
 // ---- Downloading the drawn model -----------------------------------------
+
+// Files of a drawn model are named after its root feature, which is the name
+// of the product line: Elevator_FM.xml, Elevator_ESG-Fx.xml.
+function editorFileName(suffix) {
+    const root = editorState && editorState.features.length ? editorState.features[0].name : '';
+    const name = String(root || '').trim().replace(/[^A-Za-z0-9_-]+/g, '');
+    return (name ? name + '_' : '') + suffix;
+}
 
 function triggerDownload(filename, blob) {
     const url = URL.createObjectURL(blob);
@@ -1950,7 +2287,7 @@ function saveGraphImage(which, format) {
                 const orientation = pageWidth >= pageHeight ? 'landscape' : 'portrait';
                 const pdf = new jsPdf({orientation, unit: 'pt', format: [pageWidth, pageHeight]});
                 pdf.addImage(jpg, 'JPEG', 0, 0, pageWidth, pageHeight);
-                pdf.save(name + '.pdf');
+                pdf.save(editorFileName(name + '.pdf'));
             } catch (error) {
                 showError('Could not prepare the download: ' + error.message + '.');
             }
@@ -1959,7 +2296,27 @@ function saveGraphImage(which, format) {
         image.src = jpg;
         return;
     }
-    triggerDownload(name + '.' + format, dataUrlToBlob(graphImageDataUrl(graph, format)));
+    triggerDownload(editorFileName(name + '.' + format), dataUrlToBlob(graphImageDataUrl(graph, format)));
+}
+
+// UVL is written by the server, which also reads it: one translator, so what
+// is downloaded here is what an import of it gives back.
+async function downloadFeatureModelAsUvl() {
+    clearError();
+    try {
+        const response = await fetch('/api/model/uvl', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({featureModelXml: serializeFeatureModel()})
+        });
+        const payload = await response.json();
+        if (!response.ok) {
+            throw new Error(payload.error || ('Request failed with status ' + response.status));
+        }
+        triggerDownload(editorFileName('FM.uvl'), new Blob([payload.uvl], {type: 'text/plain;charset=utf-8'}));
+    } catch (error) {
+        showError('Could not download the model: ' + error.message);
+    }
 }
 
 document.getElementById('editor-download').addEventListener('change', (event) => {
@@ -1968,24 +2325,30 @@ document.getElementById('editor-download').addEventListener('change', (event) =>
     if (!choice) {
         return;
     }
-    // A half-drawn model can fail to serialize (no root yet, an empty name); say
-    // so rather than letting the download quietly not happen.
+    // A half-drawn model can fail to serialize (no root yet, a feature that is
+    // its own ancestor); say so rather than letting the download quietly not
+    // happen.
     try {
         if (choice === 'fm-xml') {
-            triggerDownload('FM.xml', new Blob([serializeFeatureModel()],
+            triggerDownload(editorFileName('FM.xml'), new Blob([serializeFeatureModel()],
                 {type: 'application/xml;charset=utf-8'}));
             return;
         }
+        if (choice === 'fm-uvl') {
+            downloadFeatureModelAsUvl();
+            return;
+        }
         if (choice === 'esg-xml') {
-            triggerDownload('ESG-Fx.xml', new Blob([serializeEsgFx()],
+            triggerDownload(editorFileName('ESG-Fx.xml'), new Blob([serializeEsgFx()],
                 {type: 'application/xml;charset=utf-8'}));
             return;
         }
         const [which, format] = choice.split('-');
         saveGraphImage(which, format);
     } catch (error) {
-        const hint = choice.endsWith('-xml') ? ' Give the model a root feature and names, then try again.' : '';
-        showError('Could not prepare the download: ' + error.message + '.' + hint);
+        const problems = editorProblems();
+        showError('Could not prepare the download: ' + error.message + '.'
+            + (problems.length ? ' ' + problems[0] : ''));
     }
 });
 
@@ -1998,10 +2361,10 @@ document.getElementById('editor-preset').addEventListener('change', async (event
         return;
     }
     if (preset === 'minimal') {
-        editorState = minimalModel();
+        replaceEditorState(minimalModel());
     } else {
-        editorState = editorStateFromPayload(
-            await fetch('/api/example/' + preset).then((response) => response.json()));
+        replaceEditorState(editorStateFromPayload(
+            await fetch('/api/example/' + preset).then((response) => response.json())));
     }
     refreshEditor();
 });
@@ -2027,6 +2390,10 @@ function selectSource(source) {
         if (!editorState) {
             editorState = minimalModel();
         }
+        if (editorBaseline === null) {
+            editorBaseline = JSON.stringify(editorState);
+        }
+        updateHistoryButtons();
         renderEditor();
         reportEditorProblems();
         // Drawn straight away, so the canvas shows the model being edited rather
@@ -2199,8 +2566,86 @@ function addEsgEdge(source, target) {
     refreshEditor();
 }
 
+// Undo and redo for the editor: the rows and both canvases write to the one
+// editorState, so a step back is the state as it was before the last change.
+// refreshEditor is where every change ends up, so that is where it is recorded.
+const EDITOR_HISTORY_LIMIT = 200;
+let editorUndoStack = [];
+let editorRedoStack = [];
+let editorBaseline = null;
+
+// The model without its internal vertex ids, which differ from one load to the
+// next: loading the model that is already in the editor is not a change.
+function editorContentKey(state) {
+    const indexOf = {};
+    state.events.forEach((event, index) => { indexOf[event.id] = index; });
+    const end = (id) => Object.prototype.hasOwnProperty.call(indexOf, id) ? indexOf[id] : id;
+    return JSON.stringify([state.features,
+        state.events.map((event) => [event.name, event.expression]),
+        state.edges.map((edge) => [end(edge.source), end(edge.target)]),
+        state.constraints || []]);
+}
+
+function replaceEditorState(next) {
+    if (!editorState || editorContentKey(next) !== editorContentKey(editorState)) {
+        editorState = next;
+    }
+}
+
+function recordEditorState() {
+    const snapshot = JSON.stringify(editorState);
+    if (editorBaseline !== null && snapshot !== editorBaseline) {
+        editorUndoStack.push(editorBaseline);
+        if (editorUndoStack.length > EDITOR_HISTORY_LIMIT) {
+            editorUndoStack.shift();
+        }
+        editorRedoStack = [];
+    }
+    editorBaseline = snapshot;
+    updateHistoryButtons();
+}
+
+function updateHistoryButtons() {
+    [['editor-undo', editorUndoStack], ['editor-redo', editorRedoStack]].forEach(([id, stack]) => {
+        const button = document.getElementById(id);
+        button.disabled = stack.length === 0;
+        button.classList.toggle('opacity-40', stack.length === 0);
+        button.classList.toggle('cursor-not-allowed', stack.length === 0);
+    });
+}
+
+function stepEditorHistory(from, to) {
+    if (!editorState) {
+        return;
+    }
+    // A change still waiting on the typing pause is recorded first, so the
+    // step goes back over it and not past it.
+    clearTimeout(editorTimer);
+    recordEditorState();
+    const stack = from === 'undo' ? editorUndoStack : editorRedoStack;
+    if (!stack.length) {
+        return;
+    }
+    (to === 'redo' ? editorRedoStack : editorUndoStack).push(editorBaseline);
+    editorBaseline = stack.pop();
+    editorState = JSON.parse(editorBaseline);
+    refreshEditor();
+}
+
+function undoEditor() {
+    stepEditorHistory('undo', 'redo');
+}
+
+function redoEditor() {
+    stepEditorHistory('redo', 'undo');
+}
+
 /** Re-renders form, canvas and problem report from the current state. */
 function refreshEditor() {
+    if (editorState.features.length) {
+        editorState.features[0].parent = '';
+    }
+    recordEditorState();
     renderEditor();
     const valid = reportEditorProblems();
     if (drawMode) {
@@ -2354,6 +2799,22 @@ function attachEsgFxEditing(graph) {
         const target = nodeAt(graph, position, [GHOST_NODE_ID, source.id()]);
         if (target && canConnect(source.id(), target.id())) {
             addEsgEdge(source.id(), target.id());
+            return;
+        }
+        // Released on the vertex it started from: a click, not a connection.
+        // The connect gesture takes the press that would otherwise select the
+        // vertex, so the selection is made here; without it a vertex could not
+        // be picked for "Delete selected".
+        const box = source.boundingBox();
+        if (position.x >= box.x1 && position.x <= box.x2
+                && position.y >= box.y1 && position.y <= box.y2) {
+            // After the library has finished with this release: it treats
+            // it as a click on the empty canvas and clears the selection.
+            setTimeout(() => {
+                graph.elements().unselect();
+                source.select();
+                updateDeleteButtons();
+            }, 0);
         }
     });
 
@@ -2470,6 +2931,31 @@ function setDrawMode(enabled) {
 
 document.getElementById('delete-feature-selection').addEventListener('click', deleteFeatureSelection);
 document.getElementById('delete-esg-selection').addEventListener('click', deleteEsgSelection);
+
+document.getElementById('editor-undo').addEventListener('click', undoEditor);
+document.getElementById('editor-redo').addEventListener('click', redoEditor);
+
+// Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z (or Ctrl+Y). Inside a text field the keys
+// keep their usual meaning there.
+document.addEventListener('keydown', (event) => {
+    if (!drawMode || !(event.ctrlKey || event.metaKey)) {
+        return;
+    }
+    const key = event.key.toLowerCase();
+    if (key !== 'z' && key !== 'y') {
+        return;
+    }
+    const tag = document.activeElement ? document.activeElement.tagName : '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA') {
+        return;
+    }
+    event.preventDefault();
+    if (key === 'y' || event.shiftKey) {
+        redoEditor();
+    } else {
+        undoEditor();
+    }
+});
 
 document.addEventListener('keydown', (event) => {
     if (!drawMode || (event.key !== 'Delete' && event.key !== 'Backspace')) {
