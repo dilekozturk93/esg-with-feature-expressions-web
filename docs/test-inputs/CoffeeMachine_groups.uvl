@@ -1,0 +1,22 @@
+features
+	CoffeeMachine {abstract}
+		mandatory
+			Beverage {abstract}
+				or
+					Espresso {price 2}
+					Americano {price 2}
+					Latte {price 3}
+		alternative
+			Coin
+			Card
+		optional
+			MilkFrother
+			Receipt
+			Display {abstract}
+				alternative
+					Basic
+					Touch
+
+constraints
+	Latte => MilkFrother
+	Receipt => Card

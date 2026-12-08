@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<featureModel>
+	<struct>
+		<or abstract="true" mandatory="true" name="Media">
+			<feature name="Audio"/>
+			<feature name="Video"/>
+			<feature name="Text"/>
+		</or>
+	</struct>
+</featureModel>

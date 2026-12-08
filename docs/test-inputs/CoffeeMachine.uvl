@@ -1,0 +1,23 @@
+features
+	CoffeeMachine {abstract}
+		mandatory
+			Beverage {abstract}
+				or
+					Espresso
+					Americano
+					Latte
+			Payment {abstract}
+				alternative
+					Coin
+					Card
+		optional
+			MilkFrother
+			Receipt
+			Display {abstract}
+				alternative
+					Basic
+					Touch
+
+constraints
+	Latte => MilkFrother
+	Receipt => Card

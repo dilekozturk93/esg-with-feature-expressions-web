@@ -1,0 +1,5 @@
+features
+	CoffeeMachine {abstract}
+		mandatory
+			Espresso
+			Integer CupSize
