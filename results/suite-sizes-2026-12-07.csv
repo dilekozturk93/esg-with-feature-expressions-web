@@ -1,0 +1,43 @@
+setting,model,coverage,products,sequences,events,min_coverage_pct,product_features
+single,SVM,event,1,3,11,100.0,c f s t
+single,SVM,event-couple,1,3,11,100.0,c f s t
+single,SVM,event-triple,1,3,11,100.0,c f s t
+single,SVM,event-quadruple,1,3,11,100.0,c f s t
+single,eM,event,1,3,11,100.0,au e
+single,eM,event-couple,1,6,25,100.0,au e
+single,eM,event-triple,1,13,69,100.0,au e
+single,eM,event-quadruple,1,30,197,100.0,au e
+single,El,event,1,4,13,100.0,Alarm ControlButtons Intercom ManualDoorControl PinPad
+single,El,event-couple,1,15,48,100.0,Alarm ControlButtons Intercom ManualDoorControl PinPad
+single,El,event-triple,1,65,205,100.0,Alarm ControlButtons Intercom ManualDoorControl PinPad
+single,El,event-quadruple,1,130,462,100.0,Alarm ControlButtons Intercom ManualDoorControl PinPad
+single,SAS,event,1,9,52,100.0,ans dc e es q sa sas ta ur vc
+single,SAS,event-couple,1,13,85,100.0,ans dc e es q sa sas ta ur vc
+single,SAS,event-triple,1,20,135,100.0,ans dc e es q sa sas ta ur vc
+single,SAS,event-quadruple,1,31,228,100.0,ans dc e es q sa sas ta ur vc
+single,Tesla,event,1,4,105,100.0,ACT AD AWD BWI C CC CW Ca FSD MC MX QS S S7 T TP WS
+single,Tesla,event-couple,1,9,240,100.0,ACT AD AWD BWI C CC CW Ca FSD MC MX QS S S7 T TP WS
+single,Tesla,event-triple,1,14,377,100.0,ACT AD AWD BWI C CC CW Ca FSD MC MX QS S S7 T TP WS
+single,Tesla,event-quadruple,1,16,433,100.0,ACT AD AWD BWI C CC CW Ca FSD MC MX QS S S7 T TP WS
+all,SVM,event,12,22,109,100.0,
+all,SVM,event-couple,12,22,109,100.0,
+all,SVM,event-triple,12,22,109,100.0,
+all,SVM,event-quadruple,12,22,109,100.0,
+all,eM,event,24,104,416,100.0,
+all,eM,event-couple,24,142,654,100.0,
+all,eM,event-triple,24,344,1956,100.0,
+all,eM,event-quadruple,24,866,5884,100.0,
+all,El,event,42,168,494,100.0,
+all,El,event-couple,42,651,1994,100.0,
+all,El,event-triple,42,2063,6507,100.0,
+all,El,event-quadruple,42,3780,13414,100.0,
+all,SAS,event,2664,26954,151802,100.0,
+all,SAS,event-couple,2664,38236,244862,100.0,
+all,SAS,event-triple,2664,68622,466572,100.0,
+all,SAS,event-quadruple,2664,117192,888656,100.0,
+sample 10 enumeration,El,event-couple,10,149,425,100.0,ids 7 9 13 14 18 26 30 33 34 39
+sample 10 unigen,El,event-couple,10,149,444,100.0,ids 1 2 3 4 5 6 7 8 9 10
+sample 10 enumeration,Tesla,event-couple,10,71,1890,100.0,ids 12403 61280 98325 179895 202434 273486 305137 359846 388251 400252
+sample 10 unigen,Tesla,event-couple,10,67,1779,100.0,ids 1 2 3 4 5 6 7 8 9 10
+sample 400 enumeration,Tesla,event-couple,400,3006,80172,100.0,ids 1741 2450 2781 4602 5848 5965 6858 7007 9362 9478
+sample 400 unigen,Tesla,event-couple,400,3010,80286,100.0,ids 1 2 3 4 5 6 7 8 9 10

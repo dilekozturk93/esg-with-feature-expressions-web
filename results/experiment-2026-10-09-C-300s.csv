@@ -1,0 +1,5 @@
+experiment,model,features,configurations,mode,coverage,coverage_length,runs,median_s,products,sequences,client_timeout_s,status
+C,El,9,42,enumeration,event-couple,2,11,0.012,10,145,330,ok
+C,El,9,42,unigen,event-couple,2,11,0.051,10,149,330,ok
+C,Tesla,54,5000,enumeration,event-couple,2,11,,,,330,HTTP 500: Internal Server Error
+C,Tesla,54,5000,unigen,event-couple,2,11,,,,330,HTTP 500: Internal Server Error
