@@ -18,8 +18,6 @@ buildNumber.properties
 
 # Local development notes (not for repo)
 PROJECT_CONTEXT.md
-.claude/
-*.claude-session
 
 # Local verification artefacts
 verification-reports/

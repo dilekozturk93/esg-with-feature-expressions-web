@@ -73,7 +73,7 @@ stands in for the current build.
 |-------|-------|
 | Date tested | 07.12.2026 |
 | Tested by | Dilek Öztürk |
-| Build / commit | `e03fe81` with the changes listed under "Unreleased" in `CHANGELOG.md` (not yet committed); `esgfx-web-0.1.0-SNAPSHOT.jar` built on 7 December 2026 |
+| Build / commit | `e03fe81` with the changes listed under "Unreleased" in `CHANGELOG.md`, which were committed after the run as `10bd1a7` (engine submodule `c6f0d4e`); `esgfx-web-0.1.0-SNAPSHOT.jar` built on 7 December 2026 |
 | Where | ☑ local jar ☐ Docker image ☐ deployed URL |
 | Browser | Google Chrome 158.0.8127.108 (Official Build) (arm64), incognito window |
 | UniGen available | ☑ yes ☐ no (enumeration only) |

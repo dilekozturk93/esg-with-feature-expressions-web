@@ -3,8 +3,6 @@ target/
 lib/esg-core/target/
 verification-reports/
 .git/
-.claude/
-*.claude-session
 
 # Generated experiment data in the submodule — large and not needed to run the
 # tool. The example models the tool ships with are copied in by the Maven build
