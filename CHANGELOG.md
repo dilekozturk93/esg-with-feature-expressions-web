@@ -7,7 +7,7 @@ has a case for every item of the first entry.
 ## Unreleased (December 2026, after `e03fe81`)
 
 Found and decided during three runs of the manual acceptance test plan, which
-now has 62 cases in eleven groups.
+now has 63 cases in eleven groups.
 
 ### Feature models
 
@@ -62,6 +62,11 @@ now has 62 cases in eleven groups.
 - **Selecting a vertex** on the ESG-Fx canvas works, so it can be deleted.
 - **Download names** carry the name of the root feature: `Elevator_FM.xml`,
   `Elevator_FM.uvl`, `Elevator_ESG-Fx.xml`, and the images likewise.
+- **One line a feature.** A feature's row stays on one line: the name and the
+  parent give way when the column is narrow, and the events have a column of
+  fixed width beside the features from a window width of 1024 px. Before, the
+  end of every feature row wrapped onto a second line in a window of about
+  1200 px.
 - The line under the editor gives events and vertices together
   (*13 events (15 vertices with [ and ])*), so it no longer seems to disagree
   with the count on the graph.
@@ -87,6 +92,16 @@ now has 62 cases in eleven groups.
 - A well-formed XML file that is not a feature model, or not an ESG-Fx, is
   refused with a message that names the file at fault and its outermost
   element.
+
+- **A feature model and an ESG-Fx that do not agree are refused with a message
+  that says where.** When an event's feature expression names a feature that
+  is not in the feature model (the files of two product lines, or a feature
+  renamed in one file only), the message lists the features and the events:
+  `the ESG-Fx names a feature that is not in the feature model: Vidoe (event
+  play video)`. An event without a feature expression is named likewise.
+  Before, such a pair was refused with an internal error about a null name.
+  (The other direction, a concrete feature that labels no event, was already
+  reported.)
 
 ### Measurements and documentation
 

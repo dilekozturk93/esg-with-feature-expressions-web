@@ -79,6 +79,7 @@ public class EsgFxModelLoader {
                 "featureModel", "extendedFeatureModel");
         requireRootElement(esgFxXml, "ESG-Fx", "an ESG-Fx (a Test Suite Designer .mxe file, "
                 + "or an ESG-Fx.xml downloaded from this tool)", "mxGraphModel");
+        requireSameProductLine(featureModelXml, esgFxXml);
         try {
             return stageAndLoad(featureModelXml, esgFxXml);
         } catch (InvalidModelException | IllegalStateException e) {
@@ -280,6 +281,123 @@ public class EsgFxModelLoader {
         if (!List.of(rootNames).contains(root)) {
             throw new InvalidModelException(what + " file is not " + expected + ": its outermost element is <"
                     + root + ">, where <" + rootNames[0] + "> is expected.");
+        }
+    }
+
+    /** How many names a message lists before it says how many more there are. */
+    private static final int NAMES_IN_A_MESSAGE = 8;
+    private static final int EVENTS_OF_A_FEATURE = 2;
+
+    /**
+     * The two files have to describe the same product line: the feature
+     * expression of an event names a feature of the feature model. The engine
+     * assumes this, so an ESG-Fx given with the feature model of another
+     * product line, or one whose feature was renamed or removed in the feature
+     * model, failed inside the engine with a message about a null name. Checked
+     * here, the answer names the features and the events concerned.
+     */
+    private static void requireSameProductLine(String featureModelXml, String esgFxXml) {
+        org.w3c.dom.Document featureModel = parsed(featureModelXml);
+        org.w3c.dom.Document esgFx = parsed(esgFxXml);
+        if (featureModel == null || esgFx == null) {
+            return; // not well-formed: the engine reports that
+        }
+
+        java.util.Set<String> features = new java.util.HashSet<>();
+        org.w3c.dom.NodeList structs = featureModel.getElementsByTagName("struct");
+        for (int i = 0; i < structs.getLength(); i++) {
+            org.w3c.dom.NodeList below = ((org.w3c.dom.Element) structs.item(i)).getElementsByTagName("*");
+            for (int j = 0; j < below.getLength(); j++) {
+                String name = ((org.w3c.dom.Element) below.item(j)).getAttribute("name").trim();
+                if (!name.isEmpty()) {
+                    features.add(name);
+                }
+            }
+        }
+        if (features.isEmpty()) {
+            return; // no feature tree: reported when the model is loaded
+        }
+
+        // Kept in the order of the file, each once.
+        java.util.Set<String> withoutExpression = new java.util.LinkedHashSet<>();
+        Map<String, List<String>> eventsOfUnknownFeature = new java.util.LinkedHashMap<>();
+        int events = 0;
+        int eventsWithUnknownFeature = 0;
+        org.w3c.dom.NodeList nodes = esgFx.getElementsByTagName("de.upb.adt.tsd.EventNode");
+        for (int i = 0; i < nodes.getLength(); i++) {
+            // A name drawn on several lines carries the line breaks.
+            String label = ((org.w3c.dom.Element) nodes.item(i)).getAttribute("name")
+                    .replaceAll("\\s+", " ").trim();
+            if (label.isEmpty() || label.equals("[") || label.equals("]")) {
+                continue;
+            }
+            events++;
+            int slash = label.indexOf('/');
+            String event = slash < 0 ? label : label.substring(0, slash).trim();
+            String expression = slash < 0 ? "" : label.substring(slash + 1).trim();
+            String feature = expression.startsWith("!") ? expression.substring(1).trim() : expression;
+            if (feature.isEmpty()) {
+                withoutExpression.add(event);
+            } else if (!features.contains(feature)) {
+                eventsOfUnknownFeature.computeIfAbsent(feature, key -> new ArrayList<>()).add(event);
+                eventsWithUnknownFeature++;
+            }
+        }
+
+        if (!withoutExpression.isEmpty()) {
+            throw new InvalidModelException("These events of the ESG-Fx have no feature expression: "
+                    + listed(new ArrayList<>(withoutExpression))
+                    + ". Every event is written as event/Feature or event/!Feature, with a feature "
+                    + "of the feature model.");
+        }
+        if (eventsOfUnknownFeature.isEmpty()) {
+            return;
+        }
+        List<String> unknown = new ArrayList<>(eventsOfUnknownFeature.keySet());
+        if (eventsWithUnknownFeature == events) {
+            throw new InvalidModelException("The feature model and the ESG-Fx do not belong to the "
+                    + "same product line: none of the features the events of the ESG-Fx name ("
+                    + listed(unknown) + ") is a feature of the feature model. Give the feature "
+                    + "model and the ESG-Fx of the same product line.");
+        }
+        List<String> details = new ArrayList<>();
+        for (String feature : unknown) {
+            List<String> named = eventsOfUnknownFeature.get(feature);
+            details.add(feature + (named.size() == 1 ? " (event " : " (events ")
+                    + listed(named, EVENTS_OF_A_FEATURE) + ")");
+        }
+        throw new InvalidModelException("The feature model and the ESG-Fx do not agree: "
+                + (unknown.size() == 1 ? "the ESG-Fx names a feature that is" : "the ESG-Fx names "
+                + unknown.size() + " features that are")
+                + " not in the feature model: " + listed(details)
+                + ". The feature expression of every event must name a feature of the feature model; "
+                + "check the spelling, upper and lower case included.");
+    }
+
+    private static String listed(List<String> names) {
+        return listed(names, NAMES_IN_A_MESSAGE);
+    }
+
+    private static String listed(List<String> names, int limit) {
+        if (names.size() <= limit) {
+            return String.join(", ", names);
+        }
+        return String.join(", ", names.subList(0, limit)) + " and " + (names.size() - limit) + " more";
+    }
+
+    /** The document, or null when the content is not well-formed XML. */
+    private static org.w3c.dom.Document parsed(String xml) {
+        try {
+            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            factory.setXIncludeAware(false);
+            factory.setExpandEntityReferences(false);
+            javax.xml.parsers.DocumentBuilder builder = factory.newDocumentBuilder();
+            builder.setErrorHandler(null);
+            return builder.parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception e) {
+            return null;
         }
     }
 

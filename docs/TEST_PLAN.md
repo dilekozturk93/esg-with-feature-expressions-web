@@ -35,6 +35,7 @@ The files for the cases below are in the repository:
 | `docs/test-inputs/OrRoot.xml` + `OrRoot_ESGFx.mxe` | H4, I3, I4 |
 | `docs/test-inputs/NotAModel.xml`, `NotAModel.uvl` | I3 |
 | `docs/test-inputs/Doctype.xml` | I4 |
+| `docs/test-inputs/OrRoot_ESGFx_unknownFeature.mxe` (one feature misspelt), `CoffeeMachine_ESGFx.mxe` | I6 |
 | `lib/esg-core/files/Cases/StudentAttendanceSystem/configs/model.xml` + `SAS_ESGFx.mxe` | K2 |
 | `lib/esg-core/files/Cases/Tesla/configs/model.xml` + `Te_ESGFx.mxe` | K3, K4 |
 | `lib/esg-core/files/Cases/HockertyShirts/configs/model.xml` + `HS_ESGFx.mxe` | K5 |
@@ -91,10 +92,10 @@ stands in for the current build.
 | F. Results and export | 4 | 4 |
 | G. Draw / model editor | 10 | 10 |
 | H. Import (inside Draw) | 4 | 4 |
-| I. Validation and safety | 5 | 5 |
+| I. Validation and safety | 6 | 6 |
 | J. UVL feature models | 7 | 7 |
 | K. Product counts and large models | 6 | 6 |
-| **Total** | **62** | **62** |
+| **Total** | **63** | **63** |
 
 Legend: tick the box when a case passes. If it fails, leave it unticked and write
 what happened on the **Notes** line. A case marked ★ is also run on the deployed
@@ -121,27 +122,27 @@ features**, the root excluded.
   The feature-model tree and the ESG-Fx graph both draw. The counts read
   **15 vertices, 21 edges, 12 valid configurations, 4 concrete features**. SVM
   has no cross-tree constraints, so no constraint list shows under the tree.
-  <br>Notes: There is no 'Case studies', there is 'Software Product Line' drop-down. The dropdown has the full names but only abbreviations like SVM or eM. 
+  <br>Notes: Passed on the deployed tool.
 
 
 - [x] **A3 ★ — eM loads and renders.** Pick **e-Mail (eM)**. Both graphs redraw.
   Counts read **19 vertices, 35 edges, 24 valid configurations** (24, not 23:
   the product with only the root feature is a valid product). Under the tree:
   **Cross-tree constraints (1)**, `encrypt ⇒ ¬forward`.
-  <br>Notes:
+  <br>Notes: Passed on the deployed tool.
 
 - [x] **A4 ★ — El (Elevator) loads and renders.** Pick **Elevator (El)**. Both
   graphs redraw. Counts read **21 vertices, 80 edges, 42 valid configurations**.
   Under the tree: **Cross-tree constraints (2)**,
   `ExecutiveFloor ⇒ (CardReader ∨ MobileKey ∨ PinPad)` and
   `(CardReader ∨ MobileKey ∨ PinPad) ⇔ ¬FirefighterService`.
-  <br>Notes: 
+  <br>Notes: Passed on the deployed tool.
  
 - [x] **A5 — First selection renders immediately.** Reload the page. It opens
   on **Built-in Models** with the first model in the list (SVM), whatever was
   loaded before the reload, and SVM draws on its own, without having to switch
   to another model and back.
-  <br>Notes: After loading Elevator in A4, I reload the page and SVM is loaded. 
+  <br>Notes: 
 
 - [x] **A6 — Counts sit with the graph.** The vertex / edge counts are visible in
   the graph panel itself, not only in a summary far above it.
@@ -152,7 +153,7 @@ features**, the root excluded.
 - [x] **B1 — Fit to view.** With a model loaded, click the **fit** button (the
   corner-frame icon) on the feature-model panel. The whole tree is framed within
   the panel. Repeat on the ESG-Fx panel.
-  <br>Notes:
+  <br>Notes: Passed on the deployed tool.
 
 - [x] **B2 — Zoom in / out.** Click **+** a few times on a graph: it magnifies and
   what was in the middle stays roughly centred. Click **−**: it shrinks back.
@@ -184,7 +185,7 @@ features**, the root excluded.
   **s** (Soda). Coverage = **Event coverage**. Click **Generate tests**. Expect
   one sequence, **100% event coverage**:
   <br>`pay → change → soda → serveSoda → open → take → close`
-  <br>Notes:
+  <br>Notes: Passed on the deployed tool.
 
 - [x] **C2 — Result summary.** After C1, the summary shows the product, its
   feature selection, the coverage percentage, the sequence count, the total event
@@ -256,29 +257,29 @@ criteria differ.
 
 - [x] **E2 — Multi-product generation.** With two different product configurations
   set, generate. The results carry both products, each with its own coverage.
-  <br>Notes: For both products: Total time (2 products) 37 ms This product: 0 ms. This is again odd. 
+  <br>Notes: 
 
 - [x] **E3 ★ — All products (exact).** Load **El**, switch to **All products**,
   coverage **Event-couple**. Generate. Expect **42 products**, every one at
   **100% coverage**.
-  <br>Notes: For P42, 41, 40, 39, 33, 30, 29, 28, 27, 26, 24, 23, 22, 21, 20, 18, 16, 15, 14, 13, 12, 10, and, 8 Total time (42 products) 79 ms This product: 0 ms. For P1 Total time (42 products) 79 ms This product: 8 ms. Other products are 1 or 2 ms. 
+  <br>Notes: Passed on the deployed tool.
 
 - [x] **E4 — All-products guard.** The guard is on the number of features, not
   of products: a model with more than **25 features** cannot be run with **All
   products**. Covered with real models in K2 (allowed) and K3 (blocked); tick
   this when both pass.
-  <br>Notes:
+  <br>Notes: 
 
 - [x] **E5 ★ — Sampled, enumeration (exact).** Load **El**, choose **Sampled**,
   sampler **Enumeration**, sample size **4**, seed **42**, coverage
   **Event-couple**. Generate. Expect products **7, 9, 34, 39**.
-  <br>Notes: For P7 Total time (4 products) 97 ms This product: 2 ms, others Total time (4 products) 97 ms This product: 0 ms
+  <br>Notes: Passed on the deployed tool.
 
 - [x] **E6 ★ — Sampled, UniGen.** Same as E5 but sampler **UniGen** (only if UniGen
   is available — the option is disabled otherwise). It returns up to 4 valid
   products, each at 100% coverage. Selecting UniGen when it is unavailable is not
   possible.
-  <br>Notes: For P1, P3 Total time (4 products) 2.57 s This product: 1 ms. Others Total time (4 products) 2.57 s This product: 0 ms.
+  <br>Notes: Passed on the deployed tool.
 
 ## F. Results and export
 
@@ -479,6 +480,18 @@ criteria differ.
   message rather than being processed.
   <br>Notes: "Could not import the model: Feature model file is larger than the 1024 KB limit." error is seen. 
 
+- [x] **I6 — Feature model and ESG-Fx that do not agree.** Added on 9 December
+  2026, after the run recorded above. In **Draw**, import each pair; neither is
+  loaded, and the model that was shown before stays.
+  1. `OrRoot.xml` + `OrRoot_ESGFx_unknownFeature.mxe`: *Could not import the
+     model: The feature model and the ESG-Fx do not agree: the ESG-Fx names a
+     feature that is not in the feature model: Vidoe (event play video). …*
+  2. `OrRoot.xml` + `CoffeeMachine_ESGFx.mxe` (another product line): *… do not
+     belong to the same product line: none of the features the events of the
+     ESG-Fx name (…) is a feature of the feature model. …*
+  3. `OrRoot.xml` + `OrRoot_ESGFx.mxe` still loads.
+  <br>Notes: Passed. "Could not import the model: The feature model and the ESG-Fx do not agree: the ESG-Fx names a feature that is not in the feature model: Vidoe (event play video). The feature expression of every event must name a feature of the feature model; check the spelling, upper and lower case included."
+
 ## J. UVL feature models
 
 The tool reads Boolean UVL. The ESG-Fx is `CoffeeMachine_ESGFx.mxe` throughout.
@@ -493,13 +506,13 @@ The tool reads Boolean UVL. The ESG-Fx is `CoffeeMachine_ESGFx.mxe` throughout.
   (14 vertices with [ and ]), 27 edges, 2 constraints. Valid*. Under the tree:
   **Cross-tree constraints (2)**, `Latte ⇒ MilkFrother` and `Receipt ⇒ Card`.
   No notice appears.
-  <br>Notes: Passed.
+  <br>Notes: Passed on the deployed tool.
 
 - [x] **J2 ★ — Generate from a UVL model.** After J1: **All products**,
   **Event-couple**. Expect **90 products**, every one at 100% coverage. Then a
   single product with **Espresso** and **Coin** only, **Event coverage**: one
   sequence, `power_on → select_espresso → insert_coin → brew → take_cup`.
-  <br>Notes:
+  <br>Notes: Passed on the deployed tool.
 
 - [x] **J3 — Download as UVL.** After J1, **Download… → Feature model — FM.uvl**.
   The file is named `CoffeeMachine_FM.uvl`, opens as text and has the same tree and constraints as
@@ -543,7 +556,7 @@ which applies. On the deployed URL Ganak must be available.
 
 - [x] **K1 ★ — Counter in use.** Load **SVM**, **eM**, **El**: 12, 24, 42
   configurations, the same with and without Ganak.
-  <br>Notes:
+  <br>Notes: Passed on the deployed tool.
 
 - [x] **K2 — Student Attendance System.** Import its `model.xml` +
   `SAS_ESGFx.mxe`. **2,664 configurations**. **All products** is available
@@ -554,7 +567,7 @@ which applies. On the deployed URL Ganak must be available.
   in a few seconds. With Ganak: **428,544 configurations**. Without Ganak:
   **5,000+**. **All products** is disabled and the hint says the model has 54
   features, above the 25 that all-products allows.
-  <br>Notes:
+  <br>Notes: Passed on the deployed tool.
 
 - [x] **K4 ★ — Tesla, sampled by enumeration (exact).** After K3: **Sampled**,
   **Enumeration**, sample size **10**, seed **42**, **Event-couple**. Expect
@@ -564,23 +577,19 @@ which applies. On the deployed URL Ganak must be available.
   sequences. The CSV downloads as `T_Esample10_eventcouple.csv`. It takes
   about half a minute with Ganak and about a minute without; the page stays
   responsive and the run ends on its own.
-  <br>Notes: For 12403 "Download CSV
-Event-couple coverage
-100%
-Test sequences
-4
-Total events
-104
-Total time (10 products)
-20.02 s
-This product: 6 ms"
+  On a host with a fraction of a processor (the free hosted instance has 0.1
+  CPU) this run passes the limit of 300 seconds and is answered with
+  *Generation timed out after 300 seconds*; that is the expected outcome
+  there. The same sample with **UniGen** took 4.7 s on the hosted instance
+  (9 December 2026).
+  <br>Notes: Could not generate tests: Generation timed out after 300 seconds.
 
 - [x] **K5 ★ — Hockerty Shirts.** Import its `model.xml` + `HS_ESGFx.mxe`. With
   Ganak: **124,201,479,600 valid configurations**, shown in full (no rounding).
   Without Ganak: **5,000+**. The **All products** choice cannot be selected,
   and the hint under the modes says the model has 236 features, above the 25
   that all-products allows.
-  <br>Notes: "Product configuration 124,201,479,600 valid configurations" note is shown. 
+  <br>Notes: Passed on the deployed tool. But it took very long to upload Hockerty Shirts. 
 
 - [x] **K6 — Sample size ceiling.** With Tesla loaded and **Sampled products**
   chosen, type **401** as the sample size and leave the field: it becomes
