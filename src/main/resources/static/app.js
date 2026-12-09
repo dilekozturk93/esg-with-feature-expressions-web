@@ -615,8 +615,10 @@ function setBlockStatus(block, state, message) {
     block.dataset.valid = state === 'valid' ? 'true' : 'false';
 }
 
+// Only a run for chosen products depends on the product blocks; a sample and
+// a run over every product have no configuration to check here.
 function updateGenerateButton() {
-    if (currentMode() === 'all') {
+    if (currentMode() !== 'specific') {
         return;
     }
     const blocks = productBlocks();

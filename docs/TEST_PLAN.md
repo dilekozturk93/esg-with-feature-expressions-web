@@ -122,21 +122,21 @@ features**, the root excluded.
   The feature-model tree and the ESG-Fx graph both draw. The counts read
   **15 vertices, 21 edges, 12 valid configurations, 4 concrete features**. SVM
   has no cross-tree constraints, so no constraint list shows under the tree.
-  <br>Notes: Passed on the deployed tool.
+  <br>Notes: Passed on the deployed tool. Yes.
 
 
 - [x] **A3 ★ — eM loads and renders.** Pick **e-Mail (eM)**. Both graphs redraw.
   Counts read **19 vertices, 35 edges, 24 valid configurations** (24, not 23:
   the product with only the root feature is a valid product). Under the tree:
   **Cross-tree constraints (1)**, `encrypt ⇒ ¬forward`.
-  <br>Notes: Passed on the deployed tool.
+  <br>Notes: Passed on the deployed tool. Yes
 
 - [x] **A4 ★ — El (Elevator) loads and renders.** Pick **Elevator (El)**. Both
   graphs redraw. Counts read **21 vertices, 80 edges, 42 valid configurations**.
   Under the tree: **Cross-tree constraints (2)**,
   `ExecutiveFloor ⇒ (CardReader ∨ MobileKey ∨ PinPad)` and
   `(CardReader ∨ MobileKey ∨ PinPad) ⇔ ¬FirefighterService`.
-  <br>Notes: Passed on the deployed tool.
+  <br>Notes: Passed on the deployed tool. Yes.
  
 - [x] **A5 — First selection renders immediately.** Reload the page. It opens
   on **Built-in Models** with the first model in the list (SVM), whatever was
@@ -185,7 +185,14 @@ features**, the root excluded.
   **s** (Soda). Coverage = **Event coverage**. Click **Generate tests**. Expect
   one sequence, **100% event coverage**:
   <br>`pay → change → soda → serveSoda → open → take → close`
-  <br>Notes: Passed on the deployed tool.
+  <br>Notes: Passed but Event coverage
+100%
+Test sequences
+1
+Total events
+7
+Generation time
+100 ms -> this is was <1 ms before O dont know is there is smthign wrong?
 
 - [x] **C2 — Result summary.** After C1, the summary shows the product, its
   feature selection, the coverage percentage, the sequence count, the total event
@@ -262,7 +269,15 @@ criteria differ.
 - [x] **E3 ★ — All products (exact).** Load **El**, switch to **All products**,
   coverage **Event-couple**. Generate. Expect **42 products**, every one at
   **100% coverage**.
-  <br>Notes: Passed on the deployed tool.
+  <br>Notes: Event-couple coverage
+100%
+Test sequences
+14
+Total events
+43
+Total time (42 products)
+3.55 s
+This product: 99 ms
 
 - [x] **E4 — All-products guard.** The guard is on the number of features, not
   of products: a model with more than **25 features** cannot be run with **All
@@ -273,13 +288,22 @@ criteria differ.
 - [x] **E5 ★ — Sampled, enumeration (exact).** Load **El**, choose **Sampled**,
   sampler **Enumeration**, sample size **4**, seed **42**, coverage
   **Event-couple**. Generate. Expect products **7, 9, 34, 39**.
-  <br>Notes: Passed on the deployed tool.
+  <br>Notes: Passed on the deployed tool. Yes.
 
 - [x] **E6 ★ — Sampled, UniGen.** Same as E5 but sampler **UniGen** (only if UniGen
   is available — the option is disabled otherwise). It returns up to 4 valid
   products, each at 100% coverage. Selecting UniGen when it is unavailable is not
   possible.
-  <br>Notes: Passed on the deployed tool.
+  <br>Notes: Passed on the deployed tool. Yes.
+  Event-couple coverage
+100%
+Test sequences
+15
+Total events
+39
+Total time (4 products)
+600 ms
+This product: 95 ms, other products were 1 ms
 
 ## F. Results and export
 
@@ -506,13 +530,13 @@ The tool reads Boolean UVL. The ESG-Fx is `CoffeeMachine_ESGFx.mxe` throughout.
   (14 vertices with [ and ]), 27 edges, 2 constraints. Valid*. Under the tree:
   **Cross-tree constraints (2)**, `Latte ⇒ MilkFrother` and `Receipt ⇒ Card`.
   No notice appears.
-  <br>Notes: Passed on the deployed tool.
+  <br>Notes: Passed on the deployed tool. Yes.
 
 - [x] **J2 ★ — Generate from a UVL model.** After J1: **All products**,
   **Event-couple**. Expect **90 products**, every one at 100% coverage. Then a
   single product with **Espresso** and **Coin** only, **Event coverage**: one
   sequence, `power_on → select_espresso → insert_coin → brew → take_cup`.
-  <br>Notes: Passed on the deployed tool.
+  <br>Notes: Passed on the deployed tool. Yes.
 
 - [x] **J3 — Download as UVL.** After J1, **Download… → Feature model — FM.uvl**.
   The file is named `CoffeeMachine_FM.uvl`, opens as text and has the same tree and constraints as
@@ -556,7 +580,7 @@ which applies. On the deployed URL Ganak must be available.
 
 - [x] **K1 ★ — Counter in use.** Load **SVM**, **eM**, **El**: 12, 24, 42
   configurations, the same with and without Ganak.
-  <br>Notes: Passed on the deployed tool.
+  <br>Notes: Passed on the deployed tool. Yes.
 
 - [x] **K2 — Student Attendance System.** Import its `model.xml` +
   `SAS_ESGFx.mxe`. **2,664 configurations**. **All products** is available
@@ -567,7 +591,7 @@ which applies. On the deployed URL Ganak must be available.
   in a few seconds. With Ganak: **428,544 configurations**. Without Ganak:
   **5,000+**. **All products** is disabled and the hint says the model has 54
   features, above the 25 that all-products allows.
-  <br>Notes: Passed on the deployed tool.
+  <br>Notes: Passed on the deployed tool. Yes.
 
 - [x] **K4 ★ — Tesla, sampled by enumeration (exact).** After K3: **Sampled**,
   **Enumeration**, sample size **10**, seed **42**, **Event-couple**. Expect
@@ -582,14 +606,15 @@ which applies. On the deployed URL Ganak must be available.
   *Generation timed out after 300 seconds*; that is the expected outcome
   there. The same sample with **UniGen** took 4.7 s on the hosted instance
   (9 December 2026).
-  <br>Notes: Could not generate tests: Generation timed out after 300 seconds.
+  <br>Notes: Could not generate tests: Generation timed out after 300 seconds. The enumeration-based sampler lists the valid products first, which is slow on a large model: choose UniGen as the sampler, or run the tool on a faster machine.
+  Samplingle test ürettikten sonra sayfayı yenilemezsen generate test deaktif kalıyor. Sampler değiştirsem de deaktif, yenilersem ya da specific product'a geçer geri dönersem aktif. 
 
 - [x] **K5 ★ — Hockerty Shirts.** Import its `model.xml` + `HS_ESGFx.mxe`. With
   Ganak: **124,201,479,600 valid configurations**, shown in full (no rounding).
   Without Ganak: **5,000+**. The **All products** choice cannot be selected,
   and the hint under the modes says the model has 236 features, above the 25
   that all-products allows.
-  <br>Notes: Passed on the deployed tool. But it took very long to upload Hockerty Shirts. 
+  <br>Notes: Passed on the deployed tool. Yes, this time is was much more fast to deploy. 
 
 - [x] **K6 — Sample size ceiling.** With Tesla loaded and **Sampled products**
   chosen, type **401** as the sample size and leave the field: it becomes
@@ -652,3 +677,13 @@ the tester left them; the cases in the last column are to be run again.
 | G4 | A second vertex `e2 / F4` could be made; `e2 / !F4` should stay possible. | An event cannot be given the name and feature expression of another vertex, by renaming or by changing the expression; the same event under another expression is accepted. An event name is now taken when the field is left. A model imported with such a repetition (Hockerty Shirts has some) still loads. | G4 (5) |
 | G10 | After a reload, **Start from… → Minimal model** enabled Undo although nothing had changed. | Loading the model the editor already holds is no longer a step. Loading a different one still is, so a drawing replaced by mistake can be brought back. | G10 |
 | G4, G7, G10 | Notes say passed, boxes not ticked. | Left as the tester left them. | — |
+
+## Follow-up to the run on the hosted instance (9 December 2026)
+
+The starred cases were repeated on the deployed URL at commit `c61bb9a`.
+
+| Found in | Note | What was done | Run again |
+|----------|------|---------------|-----------|
+| K4 | After a generation for a sample, **Generate** stayed disabled until the page was reloaded or the mode was changed. | A fault of `2ee23e1`: after a run the button was set by the state of the product blocks, which a sample does not use. It now depends on them only for chosen products. | K4, E4 |
+| C1, E3, E5 | The first product read about 100 ms where it had read **< 1 ms**. | Not a change in the generation: the first generation after the server starts, or wakes, includes loading and compiling the engine's classes, which takes that long on the tenth of a processor of the free instance. Twelve requests afterwards each read 0 ms on the hosted instance. | — |
+| K4 | Time-out after 300 seconds by enumeration on Tesla. | As expected on the free instance; the message now says what to try. | — |
