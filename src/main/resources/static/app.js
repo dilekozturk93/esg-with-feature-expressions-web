@@ -2482,6 +2482,11 @@ function toggleHelpInfo(open) {
 }
 
 document.getElementById('open-help').addEventListener('click', () => toggleHelpInfo(true));
+// From the help straight to the explanation of the model: one dialog at a time.
+document.getElementById('open-model-info-from-help').addEventListener('click', () => {
+    toggleHelpInfo(false);
+    toggleModelInfo(true);
+});
 document.getElementById('close-help').addEventListener('click', () => toggleHelpInfo(false));
 helpInfo.addEventListener('click', (event) => {
     if (event.target === helpInfo) {
