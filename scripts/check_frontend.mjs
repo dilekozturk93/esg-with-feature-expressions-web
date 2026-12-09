@@ -58,7 +58,8 @@ const document = {
 };
 
 const examplePayload = {
-  name: 'SVM', configurationCount: 12, allProductsLimit: 200, maxSampleSize: 200,
+  name: 'SVM', configurationCount: 12, configurationCountText: '12', configurationCountCapped: false,
+  maxSampleSize: 400, ganakAvailable: false, featureModelXml: '',
   uniGenAvailable: false, allProductsAllowed: true, allProductsBlockedReason: null,
   features: ['s', 'f', 'c', 't'], featureLabels: {},
   featureModel: {nodes: [{data: {id: 'svm', label: 'svm', type: 'root', isAbstract: true}}], edges: []},

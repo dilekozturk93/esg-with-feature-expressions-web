@@ -6,6 +6,49 @@ has a case for every item of the first entry.
 
 ## Unreleased (December 2026, after `e03fe81`)
 
+### Code quality (after `b9c6923`)
+
+No change to what is generated: 312 of 312 suites still agree with the records.
+
+- **Tests.** `mvn test` runs the checks of the web layer (model files, UVL,
+  limits, time limits, event sequences); they also run in the workflow.
+- **Event sequences come from the server.** A result carries `eventSequences`
+  and `eventCount`, the events a tester executes, beside the engine's
+  `testSequences` and `totalEventCount`; the page shows and exports the former
+  and no longer unfolds the tuples itself.
+- **A request that cannot be served is answered with a message**, never with an
+  internal error: a list of products with a gap, a constraint element without
+  its operands, a body that is not JSON. All errors are turned into answers in
+  one place.
+- **A UVL file whose translation passes 1 MB** is refused with a message about
+  the translation; before, the message said the file was larger than the limit
+  when it was not.
+- **One generation at a time.** Two generations that ran together failed now
+  and then, or did not end, because the engine keeps working data they share;
+  none returned a wrong suite in the trials, but the requests were lost. They
+  now run one after the other. A request waits up to 30 seconds for its turn
+  and is otherwise told that the server is busy; the time limit of a
+  generation starts when it starts. Loading a model and checking a
+  configuration do not wait behind a generation.
+- **Bounds for each address:** at most 3 generations running or waiting, and
+  1,200 requests to the API in a minute; beyond that the answer is 429 with a
+  message. Checking a configuration and writing a model as UVL have a time
+  limit of 60 seconds.
+- **Bounds for a shared server:** the body of a request (8 MB), a list of
+  products (400, as a sample), the number of generations running at once, the
+  time a model may take to load (300 s), and an alternative group that has to
+  be rewritten as constraints (200 features).
+- **Page:** a feature named like a built-in name of JavaScript (`toString`,
+  `constructor`), which the graph library cannot hold, is refused with a
+  message instead of breaking the drawing; a
+  change in one product no longer cancels the check of another; deleting
+  several features is one step to undo.
+- One hardened XML parser, one conversion of results, one description of a
+  loaded model; the web layer logs why Ganak or UniGen is not available; the
+  second logging backend is no longer packaged; `THIRD_PARTY_NOTICES.md`.
+- In the answer that refuses a run over every product, the number of features
+  is now called `featureCount` (it was `configurationCount`).
+
 Found and decided during three runs of the manual acceptance test plan, which
 now has 63 cases in eleven groups.
 

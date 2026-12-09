@@ -66,8 +66,8 @@ class GenerationLimitsTest {
                 .startsWith("This feature model has 54 features, above the 25 that all-products allows");
 
         assertThatThrownBy(() -> new AllProductsTestGenerator(resolver).generate(tesla(), 2))
-                .isInstanceOfSatisfying(TooManyConfigurationsException.class, refused -> {
-                    assertThat(refused.getConfigurationCount()).isEqualTo(54);
+                .isInstanceOfSatisfying(TooManyFeaturesException.class, refused -> {
+                    assertThat(refused.getFeatureCount()).isEqualTo(54);
                     assertThat(refused.getLimit()).isEqualTo(25);
                 });
     }
@@ -134,6 +134,29 @@ class GenerationLimitsTest {
         assertThatThrownBy(() -> generator.generate(bundled("El"), 4, 42L, "no-such-sampler", 2))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Unknown sampler: no-such-sampler");
+    }
+
+    // ------------------------------------------------- a list of products
+
+    @Test
+    void aListOfProductsIsBoundLikeASampleAndEveryProductNeedsASelection() {
+        MultiProductTestGenerator generator = new MultiProductTestGenerator(resolver);
+        assertThat(MultiProductTestGenerator.MAX_PRODUCTS).isEqualTo(400);
+
+        List<java.util.Map<String, Boolean>> tooMany = java.util.Collections.nCopies(401, java.util.Map.of("s", true));
+        assertThatThrownBy(() -> generator.generate(bundled("SVM"), tooMany, 2))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("At most 400 product configurations can be given, got 401");
+
+        List<java.util.Map<String, Boolean>> withAGap = new java.util.ArrayList<>();
+        withAGap.add(java.util.Map.of("s", true));
+        withAGap.add(null);
+        assertThatThrownBy(() -> generator.generate(bundled("SVM"), withAGap, 2))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Product 2 has no feature selection");
+        assertThatThrownBy(() -> generator.generate(bundled("SVM"), List.of(), 2))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("At least one product configuration is required");
     }
 
     // ------------------------------------------------------- coverage criterion

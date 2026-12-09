@@ -82,9 +82,9 @@ jobs:
           exit 1
 
       - name: Check the packaging
-        # --require-unigen because the image is expected to have it; a plain
-        # local run skips UniGen instead of failing.
-        run: python3 scripts/smoke_test.py http://localhost:8080 --require-unigen
+        # --require-unigen and --require-ganak because the image is expected
+        # to have both; a plain local run skips them instead of failing.
+        run: python3 scripts/smoke_test.py http://localhost:8080 --require-unigen --require-ganak
 
       - name: Container logs
         if: always()

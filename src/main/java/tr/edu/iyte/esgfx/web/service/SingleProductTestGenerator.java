@@ -27,9 +27,7 @@ public class SingleProductTestGenerator {
     public TestGenerationResult generate(ModelSource source, Map<String, Boolean> requestedSelection,
             int productId, int coverageLength) throws Exception {
 
-        if (coverageLength < 1 || coverageLength > 4) {
-            throw new IllegalArgumentException("coverageLength must be in [1, 4], got " + coverageLength);
-        }
+        CoverageLength.require(coverageLength);
 
         LoadedSplModel model = resolver.resolve(source);
         Map<String, Boolean> selection =
@@ -38,16 +36,6 @@ public class SingleProductTestGenerator {
         SingleProductTestResult result = SingleProductTestGenerationAPI.generate(
                 model, productId, selection, coverageLength);
 
-        return new TestGenerationResult(
-                source.displayName(),
-                result.getProductId(),
-                selection,
-                result.getCoverageLength(),
-                result.getCoverageType(),
-                result.getCoveragePercentage(),
-                result.getTestSequencesAsEventNames(),
-                result.getSequenceCount(),
-                result.getTotalEventCount(),
-                result.getGenerationTimeMs());
+        return TestGenerationResult.from(source.displayName(), result, selection);
     }
 }

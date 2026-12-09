@@ -9,7 +9,7 @@ import tr.edu.iyte.esgfx.api.SingleProductTestGenerationAPI;
 import tr.edu.iyte.esgfx.api.ValidationResult;
 
 /**
- * Validates a feature selection against a preloaded SPL's feature model by
+ * Validates a feature selection against a model's feature model by
  * delegating to the engine API.
  */
 @Service

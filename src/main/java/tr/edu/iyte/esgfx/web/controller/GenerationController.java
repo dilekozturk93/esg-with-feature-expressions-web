@@ -6,31 +6,31 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import tr.edu.iyte.esgfx.api.InvalidConfigurationException;
-import tr.edu.iyte.esgfx.api.SamplerUnavailableException;
 import tr.edu.iyte.esgfx.web.service.AllProductsTestGenerator;
-import tr.edu.iyte.esgfx.web.service.InvalidModelException;
 import tr.edu.iyte.esgfx.web.service.ModelSource;
 import tr.edu.iyte.esgfx.web.service.MultiProductTestGenerator;
 import tr.edu.iyte.esgfx.web.service.SampledProductsTestGenerator;
 import tr.edu.iyte.esgfx.web.service.SingleProductTestGenerator;
 import tr.edu.iyte.esgfx.web.service.TestGenerationResult;
-import tr.edu.iyte.esgfx.web.service.TooManyConfigurationsException;
+import tr.edu.iyte.esgfx.web.service.TooManyFeaturesException;
 
+/**
+ * Generates test suites: for one product, for a list of products, for a
+ * sample, and for every product of a model.
+ */
 @RestController
 @RequestMapping("/api/generate")
 public class GenerationController {
 
     private static final long GENERATION_TIMEOUT_SECONDS = 60;
 
-    /** Every product of a bundled example takes far longer than one. */
+    /** A run over several products takes far longer than one product. */
     private static final long ALL_PRODUCTS_TIMEOUT_SECONDS = 300;
 
     private static final int DEFAULT_PRODUCT_ID = 1;
@@ -96,36 +96,25 @@ public class GenerationController {
 
     /**
      * Runs one generation under its time limit and turns the outcome into a
-     * response. Each failure below can only come from the modes that raise it,
-     * so one mapping serves all four endpoints.
+     * response.
      */
     private ResponseEntity<?> respond(Callable<?> work, long timeoutSeconds) {
         try {
             return ResponseEntity.ok(runner.run(work, timeoutSeconds));
         } catch (TimeoutException ex) {
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                    .body(Map.of("error", "Generation timed out after " + timeoutSeconds + " seconds"));
+            return ApiErrors.unavailable("Generation timed out after " + timeoutSeconds + " seconds");
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                    .body(Map.of("error", "Generation was interrupted"));
+            return ApiErrors.unavailable("Generation was interrupted");
         } catch (ExecutionException ex) {
             Throwable cause = ex.getCause();
-            if (cause instanceof InvalidConfigurationException invalid) {
-                return ResponseEntity.badRequest()
-                        .body(Map.of("valid", false, "errors", invalid.getErrors()));
-            }
-            if (cause instanceof TooManyConfigurationsException tooMany) {
+            if (cause instanceof TooManyFeaturesException tooMany) {
                 return ResponseEntity.badRequest().body(Map.of(
                         "error", tooMany.getMessage(),
-                        "configurationCount", tooMany.getConfigurationCount(),
+                        "featureCount", tooMany.getFeatureCount(),
                         "limit", tooMany.getLimit()));
             }
-            if (cause instanceof SamplerUnavailableException
-                    || cause instanceof InvalidModelException
-                    || cause instanceof IllegalArgumentException) {
-                return ResponseEntity.badRequest().body(Map.of("error", cause.getMessage()));
-            }
+            // The other refusals and the faults are answered in one place: ApiErrors.
             if (cause instanceof RuntimeException runtime) {
                 throw runtime;
             }

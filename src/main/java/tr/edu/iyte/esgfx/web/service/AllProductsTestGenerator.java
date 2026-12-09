@@ -11,7 +11,7 @@ import tr.edu.iyte.esgfx.api.SingleProductTestGenerationAPI;
 import tr.edu.iyte.esgfx.api.SingleProductTestResult;
 
 /**
- * Generates tests for every valid product configuration of a preloaded SPL by
+ * Generates tests for every valid product configuration of a model by
  * delegating to the engine's {@code AllProductsTestGenerationAPI}.
  */
 @Service
@@ -27,14 +27,17 @@ public class AllProductsTestGenerator {
      */
     public static final int MAX_FEATURES = 25;
 
-    /** Concrete features are those that label an event; a valid model has every one of them. */
-    private static int concreteFeatureCount(LoadedSplModel model) {
+    /**
+     * The features that label an event. A valid model has every concrete
+     * feature among them, and an abstract one as well when an event names it.
+     */
+    private static int labellingFeatureCount(LoadedSplModel model) {
         return model.getFeatureExpressionMap().size();
     }
 
     /** Null when all-products may run for this model, otherwise the reason it may not. */
     public static String blockReason(LoadedSplModel model) {
-        int features = concreteFeatureCount(model);
+        int features = labellingFeatureCount(model);
         if (features > MAX_FEATURES) {
             return "This feature model has " + features + " features, above the " + MAX_FEATURES
                     + " that all-products allows — beyond that the number of products is too large to "
@@ -54,15 +57,13 @@ public class AllProductsTestGenerator {
     }
 
     public List<TestGenerationResult> generate(ModelSource source, int coverageLength) throws Exception {
-        if (coverageLength < 1 || coverageLength > 4) {
-            throw new IllegalArgumentException("coverageLength must be in [1, 4], got " + coverageLength);
-        }
+        CoverageLength.require(coverageLength);
 
         LoadedSplModel model = resolver.resolve(source);
 
         String reason = blockReason(model);
         if (reason != null) {
-            throw new TooManyConfigurationsException(reason, concreteFeatureCount(model), MAX_FEATURES);
+            throw new TooManyFeaturesException(reason, labellingFeatureCount(model), MAX_FEATURES);
         }
 
         List<SingleProductTestResult> results =
@@ -70,17 +71,7 @@ public class AllProductsTestGenerator {
 
         List<TestGenerationResult> converted = new ArrayList<>(results.size());
         for (SingleProductTestResult result : results) {
-            converted.add(new TestGenerationResult(
-                    source.displayName(),
-                    result.getProductId(),
-                    result.getSelection(),
-                    result.getCoverageLength(),
-                    result.getCoverageType(),
-                    result.getCoveragePercentage(),
-                    result.getTestSequencesAsEventNames(),
-                    result.getSequenceCount(),
-                    result.getTotalEventCount(),
-                    result.getGenerationTimeMs()));
+            converted.add(TestGenerationResult.from(source.displayName(), result));
         }
         return converted;
     }

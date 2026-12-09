@@ -67,8 +67,11 @@ java -jar target/esgfx-web-0.1.0-SNAPSHOT.jar
 ```
 
 `./build.sh` is only needed when the submodule changes; afterwards
-`mvn spring-boot:run` works on its own. The jar is self-contained and runs from
-any directory.
+`mvn spring-boot:run` works on its own. The jar carries the three bundled models
+and every front-end library, so it runs from any directory; only the UniGen
+bridge is looked for beside it (`scripts/unigen_bridge.py`, a path relative to
+the working directory), so start it from the repository, or give the full path
+in `ESGFX_UNIGEN_COMMAND`.
 
 The engine lives in the `lib/esg-core` submodule and is not on a public Maven
 repository, so the clone must include it. A build that stops with
@@ -136,8 +139,13 @@ Graphs with Feature Expressions* explain the workflow and the model itself.
 Spring Boot 3 / Java 17 serving a Thymeleaf and vanilla-JavaScript front end,
 with [Cytoscape.js](https://js.cytoscape.org/) for the graphs. The
 test-generation engine is a separate research codebase, included as the
-`lib/esg-core` submodule; the web layer is a thin wrapper over its API and does
-not reimplement generation. All front-end libraries are served from the
+`lib/esg-core` submodule; the web layer calls its API and does not reimplement
+generation. What the web layer adds is the checks on the files it is given, the
+translation of UVL feature models, the limits of a shared server, and the page.
+Its packages are `controller` (the HTTP addresses, the time limits and the one
+place where errors become answers) and `service` (loading and checking models,
+UVL, the generation modes and their limits). The libraries bundled with the
+page are listed with their licences in `THIRD_PARTY_NOTICES.md`. All front-end libraries are served from the
 application, so it runs without internet access.
 
 ## Feature model formats
@@ -178,6 +186,22 @@ are not kept, so keep the original file.
 
 ## Verification
 
+### Automated tests
+
+```bash
+./build.sh && mvn test
+```
+
+The tests (`src/test`) cover what the web layer itself decides: a feature model
+and an ESG-Fx that do not agree, empty and malformed files, the refusal of a
+document type declaration, the limit of 1 MB for a file, UVL (what is read, what
+is left out and reported, what is refused), the limit of 25 features for a run
+over every product and of 400 products for a sample, the time limits, and the
+event sequences the page shows. They need neither Ganak nor UniGen, and they run
+in the `unit-tests` job of the workflow.
+
+### Checks against a running instance
+
 Generated suites are checked against the per-product test sequences the
 research pipeline of the engine recorded, so the web tool can be shown to
 reproduce them rather than merely to run: **312 of 312 suites agree**, sequence
@@ -196,7 +220,12 @@ coverage criteria.
 The measurements of the tool (generation time and suite size per product, for
 all products and for samples) are reproduced with `scripts/experiment.py`,
 `scripts/experiment_tesla400.py` and `scripts/suite_sizes.py`; the files of the
-last run are in `results/`. `CHANGELOG.md` lists what changed between versions.
+last run are in `results/`. Two columns of these files count different things:
+`total_events` of `experiment-*.csv` is the engine's number of steps, which at
+event-triple and event-quadruple coverage are tuples of events, while
+`suite-sizes-*.csv` has the events a tester executes, which is what the page
+shows and exports (in the API: `totalEventCount` and `eventCount`).
+`CHANGELOG.md` lists what changed between versions.
 
 - **Against a running instance**, end to end (bundled models, single/all/sampled
   generation, and UniGen):

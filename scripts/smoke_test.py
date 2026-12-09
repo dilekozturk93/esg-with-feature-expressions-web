@@ -84,8 +84,8 @@ def check_bundled_models(base, require_ganak=False):
 
 def check_generation(base):
     """
-    Generation runs on a pool thread, which reaches the jar's resources through a
-    different class loader than the request thread does — the path a packaging
+    Generation runs on a worker thread of its own, which may reach the jar's
+    resources through a different class loader than the request thread does — the path a packaging
     mistake breaks first.
     """
     result = post(base, "/api/generate", {

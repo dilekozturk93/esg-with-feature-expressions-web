@@ -142,7 +142,7 @@ class ApiAnswersTest {
         postJson("/api/generate/all", with(tesla, "coverageLength", 2))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error", startsWith("This feature model has 54 features, above the 25")))
-                .andExpect(jsonPath("$.configurationCount", is(54)))
+                .andExpect(jsonPath("$.featureCount", is(54)))
                 .andExpect(jsonPath("$.limit", is(25)));
     }
 
@@ -162,6 +162,37 @@ class ApiAnswersTest {
                 .andExpect(jsonPath("$.error", startsWith("UniGen is not available on this server.")));
     }
 
+    @Test
+    void aRequestThatCannotBeReadOrCarriesAGapIsABadRequestWithAMessage() throws Exception {
+        mvc.perform(post("/api/model").contentType(MediaType.APPLICATION_JSON).content("{oops"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", startsWith("The request could not be read")));
+
+        Map<String, Object> request = new LinkedHashMap<>();
+        request.put("splName", "SVM");
+        request.put("coverageLength", 2);
+        request.put("products", java.util.Arrays.asList(Map.of("s", true), null));
+        postJson("/api/generate/multi", request)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", is("Product 2 has no feature selection")));
+
+        // A constraint element without its operand, in a model to be written as UVL.
+        postJson("/api/model/uvl", Map.of("featureModelXml", "<featureModel><struct><and name=\"A\">"
+                + "<feature name=\"B\"/></and></struct><constraints><rule><not/></rule></constraints>"
+                + "</featureModel>"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", startsWith("The constraint element <not> has 0 operands")));
+    }
+
+    @Test
+    void aRequestLargerThanAnyThePageSendsIsRefusedBeforeItIsRead() throws Exception {
+        String body = "{\"featureModelXml\":\"" + "x".repeat(8 * 1024 * 1024) + "\"}";
+
+        mvc.perform(post("/api/model").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isPayloadTooLarge())
+                .andExpect(jsonPath("$.error", startsWith("The request is larger than the 8 MB")));
+    }
+
     // -------------------------------------------------------- the generation
 
     @Test
@@ -178,7 +209,9 @@ class ApiAnswersTest {
         postJson("/api/generate", with(request, "featureSelection", Map.of("s", true)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.coveragePercentage", is(100.0)))
-                .andExpect(jsonPath("$.testSequences[0]", hasSize(7)));
+                .andExpect(jsonPath("$.testSequences[0]", hasSize(7)))
+                .andExpect(jsonPath("$.eventSequences[0]", hasSize(7)))
+                .andExpect(jsonPath("$.eventSequences[0][0]", is("pay")));
     }
 
     @Test

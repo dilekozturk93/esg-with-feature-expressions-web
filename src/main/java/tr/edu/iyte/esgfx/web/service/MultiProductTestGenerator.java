@@ -17,6 +17,9 @@ import tr.edu.iyte.esgfx.api.SingleProductTestResult;
 @Service
 public class MultiProductTestGenerator {
 
+    /** As many products as a sample may have; the run is answered in one response. */
+    public static final int MAX_PRODUCTS = SampledProductsTestGenerator.MAX_SAMPLE_SIZE;
+
     private final SplModelResolver resolver;
 
     public MultiProductTestGenerator(SplModelResolver resolver) {
@@ -26,11 +29,18 @@ public class MultiProductTestGenerator {
     public List<TestGenerationResult> generate(ModelSource source,
             List<Map<String, Boolean>> requestedSelections, int coverageLength) throws Exception {
 
-        if (coverageLength < 1 || coverageLength > 4) {
-            throw new IllegalArgumentException("coverageLength must be in [1, 4], got " + coverageLength);
-        }
-        if (requestedSelections.isEmpty()) {
+        CoverageLength.require(coverageLength);
+        if (requestedSelections == null || requestedSelections.isEmpty()) {
             throw new IllegalArgumentException("At least one product configuration is required");
+        }
+        if (requestedSelections.size() > MAX_PRODUCTS) {
+            throw new IllegalArgumentException("At most " + MAX_PRODUCTS
+                    + " product configurations can be given, got " + requestedSelections.size());
+        }
+        for (int i = 0; i < requestedSelections.size(); i++) {
+            if (requestedSelections.get(i) == null) {
+                throw new IllegalArgumentException("Product " + (i + 1) + " has no feature selection");
+            }
         }
 
         LoadedSplModel model = resolver.resolve(source);
@@ -46,17 +56,7 @@ public class MultiProductTestGenerator {
 
         List<TestGenerationResult> converted = new ArrayList<>(results.size());
         for (SingleProductTestResult result : results) {
-            converted.add(new TestGenerationResult(
-                    source.displayName(),
-                    result.getProductId(),
-                    result.getSelection(),
-                    result.getCoverageLength(),
-                    result.getCoverageType(),
-                    result.getCoveragePercentage(),
-                    result.getTestSequencesAsEventNames(),
-                    result.getSequenceCount(),
-                    result.getTotalEventCount(),
-                    result.getGenerationTimeMs()));
+            converted.add(TestGenerationResult.from(source.displayName(), result));
         }
         return converted;
     }

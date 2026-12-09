@@ -34,9 +34,7 @@ public class SampledProductsTestGenerator {
     public List<TestGenerationResult> generate(ModelSource source, int sampleSize, Long seed,
             String samplerName, int coverageLength) throws Exception {
 
-        if (coverageLength < 1 || coverageLength > 4) {
-            throw new IllegalArgumentException("coverageLength must be in [1, 4], got " + coverageLength);
-        }
+        CoverageLength.require(coverageLength);
         if (sampleSize < 1 || sampleSize > MAX_SAMPLE_SIZE) {
             throw new IllegalArgumentException(
                     "sampleSize must be in [1, " + MAX_SAMPLE_SIZE + "], got " + sampleSize);
@@ -52,17 +50,7 @@ public class SampledProductsTestGenerator {
 
         List<TestGenerationResult> converted = new ArrayList<>(results.size());
         for (SingleProductTestResult result : results) {
-            converted.add(new TestGenerationResult(
-                    source.displayName(),
-                    result.getProductId(),
-                    result.getSelection(),
-                    result.getCoverageLength(),
-                    result.getCoverageType(),
-                    result.getCoveragePercentage(),
-                    result.getTestSequencesAsEventNames(),
-                    result.getSequenceCount(),
-                    result.getTotalEventCount(),
-                    result.getGenerationTimeMs()));
+            converted.add(TestGenerationResult.from(source.displayName(), result));
         }
         return converted;
     }

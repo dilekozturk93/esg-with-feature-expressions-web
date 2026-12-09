@@ -1,18 +1,17 @@
 package tr.edu.iyte.esgfx.web.service;
 
-import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilderFactory;
-
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
-import org.xml.sax.InputSource;
+import org.xml.sax.SAXException;
 
 import tr.edu.iyte.esg.model.ESG;
 import tr.edu.iyte.esg.model.Edge;
@@ -30,6 +29,8 @@ import tr.edu.iyte.esgfx.model.featuremodel.FeatureModel;
  */
 @Service
 public class EsgFxJsonExporter {
+
+    private static final Logger LOG = LoggerFactory.getLogger(EsgFxJsonExporter.class);
 
     private final FeatureLabelLoader featureLabelLoader;
 
@@ -162,12 +163,7 @@ public class EsgFxJsonExporter {
             return null;
         }
         try {
-            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            factory.setExpandEntityReferences(false);
-            Element document = factory.newDocumentBuilder()
-                    .parse(new InputSource(new StringReader(featureModelXml))).getDocumentElement();
+            Element document = SafeXml.parse(featureModelXml).getDocumentElement();
             Node struct = document.getElementsByTagName("struct").item(0);
             Element root = struct == null ? null : firstFeatureElement((Element) struct);
             if (root == null || root.getAttribute("name").isEmpty()) {
@@ -182,14 +178,17 @@ public class EsgFxJsonExporter {
             featureModel.put("nodes", nodes);
             featureModel.put("edges", edges);
             return featureModel;
-        } catch (Exception e) {
+        } catch (SAXException | RuntimeException e) {
+            // The engine's tree is drawn instead; see the comment above for
+            // what it gets wrong, which is why this is worth a line in the log.
+            LOG.warn("The feature tree could not be read from the model file; drawing the engine's tree", e);
             return null;
         }
     }
 
     private void appendXmlChildren(Element parent, List<Map<String, Object>> nodes,
             List<Map<String, Object>> edges) {
-        String group = parent.getTagName().toLowerCase();
+        String group = parent.getTagName().toLowerCase(Locale.ROOT);
         String parentName = parent.getAttribute("name");
         for (Node node = parent.getFirstChild(); node != null; node = node.getNextSibling()) {
             if (!(node instanceof Element child) || !isFeatureElement(child)) {
@@ -231,7 +230,7 @@ public class EsgFxJsonExporter {
     }
 
     private boolean isFeatureElement(Element element) {
-        String tag = element.getTagName().toLowerCase();
+        String tag = element.getTagName().toLowerCase(Locale.ROOT);
         return tag.equals("feature") || tag.equals("and") || tag.equals("or") || tag.equals("alt");
     }
 

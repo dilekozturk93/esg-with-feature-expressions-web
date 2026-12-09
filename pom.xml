@@ -41,6 +41,15 @@
             <groupId>com.github.esg4aspl</groupId>
             <artifactId>esg-with-feature-expressions</artifactId>
             <version>0.0.1-SNAPSHOT</version>
+            <exclusions>
+                <!-- The engine logs through slf4j-simple when it runs on its
+                     own. Here Spring Boot's Logback is the one logging
+                     backend; two on the class path make SLF4J warn at start. -->
+                <exclusion>
+                    <groupId>org.slf4j</groupId>
+                    <artifactId>slf4j-simple</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <!-- Reads the Universal Variability Language, so that a feature model
              can be imported as .uvl as well as FeatureIDE XML. -->

@@ -185,7 +185,6 @@ let allProducts = null;
 let runTotalTimeMs = null;
 let lastGenerationMode = 'single';
 let lastSampler = 'enumeration';
-let validationTimer = null;
 let drawMode = false;
 
 const DRAW_HINT_IDS = ['feature-model-hint', 'esg-fx-hint'];
@@ -245,7 +244,7 @@ function showTooltip(text, event) {
     tooltip.style.top = (point.clientY + 12) + 'px';
 }
 
-// Tailwind is loaded from the Play CDN, which generates the stylesheet at
+// Tailwind is the in-browser build (vendor/), which generates the stylesheet at
 // runtime, so a graph can be constructed before its container has been given a
 // height. Cytoscape caches the container size it saw, and every later fit would
 // use that stale value — re-reading it first is what makes the fit stick.
@@ -326,8 +325,24 @@ function renderEsgFx(esgFx) {
     esgFxGraph.on('mouseout', 'node', hideTooltip);
 }
 
+// Names chosen by the user are looked up as own entries only: a feature may be
+// called "toString" or "constructor", which a plain object also answers to.
+function ownEntry(map, key) {
+    return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+}
+
+// The graph library keeps its vertices in a plain object under their names,
+// so it cannot hold a feature called "constructor" or "toString". Such a name
+// is refused with a message instead of failing inside the drawing.
+function isReservedName(name) {
+    return name in Object.prototype;
+}
+
+const RESERVED_NAME_ADVICE = ' is a name the drawing cannot hold (a built-in name of JavaScript); '
+    + 'choose another name for the feature.';
+
 function displayNameFor(featureName) {
-    return currentFeatureLabels[featureName] || featureName;
+    return ownEntry(currentFeatureLabels, featureName) || featureName;
 }
 
 // A feature expression is written over feature short codes ("!f"); this
@@ -338,7 +353,7 @@ function expandExpression(expression) {
         return expression;
     }
     return expression.replace(/[A-Za-z_][A-Za-z0-9_]*/g,
-        (code) => currentFeatureLabels[code] || code);
+        (code) => ownEntry(currentFeatureLabels, code) || code);
 }
 
 // A feature is forced on when it is mandatory and everything above it is
@@ -346,7 +361,7 @@ function expandExpression(expression) {
 // are never forced individually — which of them to take is the user's choice,
 // and the validator is what enforces the group's own rule.
 function forcedFeatureNames(featureModel) {
-    const typeOf = {};
+    const typeOf = Object.create(null);
     let root = null;
     featureModel.nodes.forEach((node) => {
         typeOf[node.data.id] = node.data.type;
@@ -355,7 +370,7 @@ function forcedFeatureNames(featureModel) {
         }
     });
 
-    const childrenOf = {};
+    const childrenOf = Object.create(null);
     featureModel.edges.forEach((edge) => {
         (childrenOf[edge.data.source] = childrenOf[edge.data.source] || []).push(edge.data.target);
     });
@@ -496,6 +511,11 @@ function applyModelPayload(payload) {
     currentExample = payload;
     currentFeatureLabels = payload.featureLabels || {};
 
+    const reserved = ((payload.featureModel && payload.featureModel.nodes) || [])
+        .map((node) => node.data.id).filter(isReservedName);
+    if (reserved.length) {
+        throw new Error(reserved[0] + RESERVED_NAME_ADVICE);
+    }
     renderFeatureModel(payload.featureModel, currentFeatureLabels);
     renderEsgFx(payload.esgFx);
     renderConstraintList(payload.featureModelXml);
@@ -571,6 +591,9 @@ async function loadUploadedModel(featureModelXml, esgFxXml) {
         uploadedModel = {featureModelXml: featureModelXml, esgFxXml: esgFxXml};
         applyModelPayload(payload);
     } catch (error) {
+        if (token !== loadSequence) {
+            return; // a newer model has been asked for since
+        }
         uploadedModel = null;
         showError('Could not load the uploaded model: ' + error.message);
     }
@@ -658,7 +681,8 @@ function applyMode() {
         hint.textContent = currentExample.allProductsBlockedReason
             || 'This model is too large for all-products — sample instead.';
     } else if (mode === 'all') {
-        hint.textContent = 'Generates tests for all ' + count.toLocaleString() + ' valid configurations.';
+        hint.textContent = 'Generates tests for all ' + count.toLocaleString()
+            + (currentExample.configurationCountCapped ? '+' : '') + ' valid configurations.';
     }
 
     if (needsFeatures) {
@@ -729,14 +753,17 @@ document.getElementById('sampler-select').addEventListener('change', () => {
 function scheduleValidation(block) {
     setBlockStatus(block, 'pending', 'Checking configuration…');
     updateGenerateButton();
-    clearTimeout(validationTimer);
-    validationTimer = setTimeout(() => validateBlock(block), VALIDATION_DEBOUNCE_MS);
+    // The timer belongs to the block: a change in another product must not
+    // cancel the check of this one.
+    clearTimeout(block.validationTimer);
+    block.validationTimer = setTimeout(() => validateBlock(block), VALIDATION_DEBOUNCE_MS);
 }
 
 async function validateBlock(block) {
     if (!currentSpl) {
         return;
     }
+    const ticket = block.validationTicket = (block.validationTicket || 0) + 1;
     try {
         const response = await fetch('/api/config/validate', {
             method: 'POST',
@@ -744,14 +771,24 @@ async function validateBlock(block) {
             body: JSON.stringify(Object.assign(modelSourceBody(), {featureSelection: selectionOfBlock(block)}))
         });
         const body = await response.json();
+        if (block.validationTicket !== ticket) {
+            return; // the selection changed while this answer was on its way
+        }
         if (body.valid) {
             setBlockStatus(block, 'valid', 'Configuration is valid.');
+        } else if (body.error) {
+            // The check itself was refused (the server is busy, or the model is
+            // not one it can read); that is not a verdict on the configuration.
+            setBlockStatus(block, 'invalid', 'Could not validate the configuration: ' + body.error);
         } else {
             const broken = violatedConstraints(selectionOfBlock(block));
             setBlockStatus(block, 'invalid', (body.errors || ['Configuration is not valid.']).join(' ')
                 + (broken.length ? ' Not satisfied: ' + broken.join('; ') + '.' : ''));
         }
     } catch (error) {
+        if (block.validationTicket !== ticket) {
+            return;
+        }
         setBlockStatus(block, 'invalid', 'Could not validate the configuration: ' + error.message);
     }
     updateGenerateButton();
@@ -769,50 +806,12 @@ function normalizeEventName(name) {
     return name.trim().replace(/\s+/g, '_');
 }
 
-function stripVertexSuffix(token) {
-    return token.replace(/_\d+$/, '');
-}
-
-// A sequence token can be a single event ("soda_2") or, at L>=3, a tuple of
-// them ("soda_2:serveSoda_3"). The trailing _<id> disambiguates repeated
-// event names for the engine; it means nothing to a reader, so it is dropped
-// from every part before the sequence is shown or exported. The raw tokens are
-// kept for highlighting, which still needs the ids to find the vertices.
-function readableSequence(sequence) {
-    return sequence.map((token) => token.split(':').map(stripVertexSuffix).join(':'));
-}
 
 // What a tester runs is a sequence of events, at every coverage level. The
 // engine's triple and quadruple suites come as walks over tuples
-// ("pay:change -> change:soda"); shown that way they read as a different kind
-// of test and their length is one or two short of the events executed.
-function totalEventsOf(result) {
-    return result.testSequences.reduce((sum, sequence) => sum + eventWalkOf(sequence).length, 0);
-}
-
-// L=1 and L=2 sequences carry one event per step. L=3 and L=4 carry overlapping
-// tuples — consecutive tuples share all but one element — so the walk is the
-// first tuple followed by the last element of every tuple after it.
-function eventWalkOf(sequence) {
-    const tuples = sequence.map((token) => token.split(':').map(stripVertexSuffix));
-    if (!tuples.length) {
-        return [];
-    }
-
-    const walk = tuples[0].slice();
-    for (let i = 1; i < tuples.length; i++) {
-        const previous = tuples[i - 1];
-        const current = tuples[i];
-        const overlaps = current.length > 1
-            && previous.slice(1).join('\x00') === current.slice(0, -1).join('\x00');
-        if (overlaps) {
-            walk.push(current[current.length - 1]);
-        } else {
-            walk.push.apply(walk, current);
-        }
-    }
-    return walk;
-}
+// ("pay:change -> change:soda"); the server unfolds them (EventSequences.java)
+// and sends both: eventSequences and eventCount are what is shown, counted and
+// exported here.
 
 // Event labels repeat across an ESG-Fx — SVM has two distinct 'take' vertices —
 // so a sequence cannot be located by matching names one at a time. The walk is
@@ -872,13 +871,12 @@ function clearHighlight() {
     document.getElementById('highlight-status').textContent = '';
 }
 
-function highlightSequence(sequence, row) {
+function highlightSequence(events, row) {
     if (!esgFxGraph) {
         return;
     }
     clearHighlight();
 
-    const events = eventWalkOf(sequence);
     const resolved = resolveWalk(esgFxGraph, events);
     const status = document.getElementById('highlight-status');
 
@@ -946,7 +944,7 @@ function renderResults(result) {
     document.getElementById('result-coverage').textContent =
         result.coveragePercentage.toFixed(2).replace(/\.00$/, '') + '%';
     document.getElementById('result-sequences').textContent = result.sequenceCount;
-    document.getElementById('result-events').textContent = totalEventsOf(result);
+    document.getElementById('result-events').textContent = result.eventCount;
     // For a sample, all products or several products, the headline is what the
     // whole run took; the selected product's own generation time goes under it.
     const productTime = document.getElementById('result-product-time');
@@ -971,11 +969,11 @@ function renderResults(result) {
 
     const body = document.getElementById('results-body');
     body.replaceChildren();
-    result.testSequences.forEach((sequence, index) => {
+    result.eventSequences.forEach((walk, index) => {
         const row = document.createElement('tr');
         row.className = 'cursor-pointer hover:bg-slate-50';
         row.title = 'Highlight this sequence on the ESG-Fx';
-        row.addEventListener('click', () => highlightSequence(sequence, row));
+        row.addEventListener('click', () => highlightSequence(walk, row));
 
         const number = document.createElement('td');
         number.className = 'px-4 py-2 text-slate-500 align-top';
@@ -983,7 +981,6 @@ function renderResults(result) {
 
         const length = document.createElement('td');
         length.className = 'px-4 py-2 text-slate-500 align-top';
-        const walk = eventWalkOf(sequence);
         length.textContent = walk.length;
 
         const events = document.createElement('td');
@@ -1062,6 +1059,8 @@ async function generate() {
     } finally {
         generateButton.textContent = originalLabel;
         generateButton.disabled = false;
+        // Disabled again if a product configuration is not valid.
+        updateGenerateButton();
     }
 }
 
@@ -1100,7 +1099,7 @@ function downloadCsv() {
     products.forEach((product) => {
         const enabled = Object.keys(product.featureSelection)
             .filter((name) => product.featureSelection[name]);
-        product.testSequences.forEach((sequence, index) => {
+        product.eventSequences.forEach((events, index) => {
             rows.push([
                 product.splShortName,
                 product.productId,
@@ -1109,8 +1108,8 @@ function downloadCsv() {
                 coverageTypeNoun(product.coverageLength),
                 product.coveragePercentage,
                 index + 1,
-                eventWalkOf(sequence).length,
-                eventWalkOf(sequence).join(' -> ')
+                events.length,
+                events.join(' -> ')
             ]);
         });
     });
@@ -1254,7 +1253,7 @@ window.addEventListener('resize', () => {
 
 
 // ---------------------------------------------------------------------------
-// Model editor (Mode 3)
+// Model editor (the Draw tab)
 //
 // The editor produces the same two files an upload would supply, so everything
 // downstream — validation, the three generation modes, highlighting, CSV — runs
@@ -1302,7 +1301,7 @@ function featureNames() {
 
 /** Children keyed by parent name, in the order the user entered them. */
 function childrenByParent() {
-    const children = {};
+    const children = Object.create(null);
     editorState.features.forEach((feature) => {
         if (!feature.parent) {
             return;
@@ -1337,7 +1336,7 @@ function displayTypeOf(feature, index, byName) {
 }
 
 function featuresByName() {
-    const byName = {};
+    const byName = Object.create(null);
     editorState.features.forEach((feature) => {
         byName[feature.name] = feature;
     });
@@ -1396,7 +1395,7 @@ function serializeFeatureModel() {
 
 function serializeEsgFx() {
     // mxCell ids: 0 and 1 are the model's own scaffolding.
-    const cellIds = {};
+    const cellIds = Object.create(null);
     cellIds[PSEUDO_START] = 2;
     cellIds[PSEUDO_END] = 3;
     editorState.events.forEach((event, index) => {
@@ -1703,13 +1702,13 @@ function renameFeature(feature, value, input) {
         return;
     }
     const taken = editorState.features.some((other) => other !== feature && other.name === name);
-    if (!name || taken) {
+    if (!name || taken || isReservedName(name)) {
         input.value = previous;
         const status = document.getElementById('editor-status');
         status.className = 'px-4 py-3 border-t border-slate-200 text-sm text-red-700';
-        status.textContent = name
-            ? 'There is already a feature named ' + name + '; the name was left as ' + previous + '.'
-            : 'A feature needs a name; it was left as ' + previous + '.';
+        status.textContent = !name ? 'A feature needs a name; it was left as ' + previous + '.'
+            : taken ? 'There is already a feature named ' + name + '; the name was left as ' + previous + '.'
+                : name + RESERVED_NAME_ADVICE + ' The name was left as ' + previous + '.';
         return;
     }
     feature.name = name;
@@ -1739,7 +1738,7 @@ function renameFeature(feature, value, input) {
             // A rule kept as written still names the feature.
             constraint.rule = constraint.rule.replace(/(<var>)([^<]+)(<\/var>)/g,
                 (match, open, variable, close) =>
-                    open + (variable.trim() === previous ? escapeXml(name) : variable) + close);
+                    open + (variable.trim() === escapeXml(previous) ? escapeXml(name) : variable) + close);
             constraint.label = describeRuleText(constraint.rule);
         }
     });
@@ -2106,6 +2105,11 @@ async function applyEditorModel() {
 
 /** Rebuilds editor state from a loaded model, so a bundled example can be edited. */
 function editorStateFromPayload(payload) {
+    const reserved = ((payload.featureModel && payload.featureModel.nodes) || [])
+        .map((node) => node.data.id).filter(isReservedName);
+    if (reserved.length) {
+        throw new Error(reserved[0] + RESERVED_NAME_ADVICE);
+    }
     // The bundled SVM and e-Mail feature models name features with short codes
     // (s, t, f); the readable labels (soda, tea, free) are what the rest of the
     // tool shows. When such a model is opened for editing, carry those readable
@@ -2119,19 +2123,19 @@ function editorStateFromPayload(payload) {
         ? expression.replace(/[A-Za-z_][A-Za-z0-9_]*/g, (token) => rename(token))
         : expression;
 
-    const parentOf = {};
+    const parentOf = Object.create(null);
     payload.featureModel.edges.forEach((edge) => {
         parentOf[edge.data.target] = edge.data.source;
     });
 
     // The backend reports the group kind on each child; the editor keeps it on
     // the parent, so it is folded back up here.
-    const typeOf = {};
+    const typeOf = Object.create(null);
     payload.featureModel.nodes.forEach((node) => {
         typeOf[node.data.id] = node.data.type;
     });
 
-    const childGroupOf = {};
+    const childGroupOf = Object.create(null);
     payload.featureModel.edges.forEach((edge) => {
         const childType = typeOf[edge.data.target];
         if (childType === 'or' || childType === 'alternative') {
@@ -2149,7 +2153,7 @@ function editorStateFromPayload(payload) {
 
     // Vertex ids carry over from the payload, so edges keep pointing at the same
     // vertex even where two of them share an event name.
-    const idOf = {};
+    const idOf = Object.create(null);
     const events = [];
     payload.esgFx.nodes.forEach((node) => {
         if (node.data.isPseudoStart) {
@@ -2402,8 +2406,17 @@ document.getElementById('editor-preset').addEventListener('change', async (event
     if (preset === 'minimal') {
         replaceEditorState(minimalModel());
     } else {
-        replaceEditorState(editorStateFromPayload(
-            await fetch('/api/example/' + preset).then((response) => response.json())));
+        try {
+            const response = await fetch('/api/example/' + preset);
+            const payload = await response.json();
+            if (!response.ok) {
+                throw new Error(payload.error || ('Request failed with status ' + response.status));
+            }
+            replaceEditorState(editorStateFromPayload(payload));
+        } catch (error) {
+            showError('Could not load the model: ' + error.message);
+            return;
+        }
     }
     refreshEditor();
 });
@@ -2575,7 +2588,7 @@ function addEventVertex() {
 }
 
 /** Removing a feature hands its children to the root rather than orphaning them. */
-function removeFeature(name) {
+function removeFeature(name, keepForLater) {
     if (!editorState.features.length || editorState.features[0].name === name) {
         return;
     }
@@ -2586,14 +2599,9 @@ function removeFeature(name) {
             feature.parent = rootName;
         }
     });
-    refreshEditor();
-}
-
-function removeEventVertex(id) {
-    editorState.events = editorState.events.filter((event) => event.id !== id);
-    editorState.edges = editorState.edges.filter(
-        (edge) => edge.source !== id && edge.target !== id);
-    refreshEditor();
+    if (!keepForLater) {
+        refreshEditor();
+    }
 }
 
 function addEsgEdge(source, target) {
@@ -2616,7 +2624,7 @@ let editorBaseline = null;
 // The model without its internal vertex ids, which differ from one load to the
 // next: loading the model that is already in the editor is not a change.
 function editorContentKey(state) {
-    const indexOf = {};
+    const indexOf = Object.create(null);
     state.events.forEach((event, index) => { indexOf[event.id] = index; });
     const end = (id) => Object.prototype.hasOwnProperty.call(indexOf, id) ? indexOf[id] : id;
     return JSON.stringify([state.features,
@@ -2906,7 +2914,8 @@ function deleteFeatureSelection() {
     if (!featureModelGraph) {
         return;
     }
-    selectionOf(featureModelGraph).filter('node').forEach((node) => removeFeature(node.id()));
+    // One refresh for the whole selection, so that it is one step to undo.
+    selectionOf(featureModelGraph).filter('node').forEach((node) => removeFeature(node.id(), true));
     refreshEditor();
 }
 
@@ -3010,7 +3019,7 @@ document.addEventListener('keydown', (event) => {
     deleteFeatureSelection();
 });
 
-// Everything above is declarations; this is the only thing that runs on load.
+// The first model is loaded once the listeners above are in place.
 // It sits last so it cannot reach a `let` or `const` further down the file,
 // which would throw and take every listener after it with it.
 //

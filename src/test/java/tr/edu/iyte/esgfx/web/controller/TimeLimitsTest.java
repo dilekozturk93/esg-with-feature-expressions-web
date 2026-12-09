@@ -91,6 +91,32 @@ class TimeLimitsTest {
     }
 
     @Test
+    void generationsRunOneAtATime() throws Exception {
+        GenerationRunner runner = new GenerationRunner();
+        java.util.concurrent.atomic.AtomicInteger running = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger mostAtOnce = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.ExecutorService callers = java.util.concurrent.Executors.newFixedThreadPool(6);
+        try {
+            java.util.List<java.util.concurrent.Future<String>> answers = new java.util.ArrayList<>();
+            for (int i = 0; i < 6; i++) {
+                answers.add(callers.submit(() -> runner.run(() -> {
+                    mostAtOnce.accumulateAndGet(running.incrementAndGet(), Math::max);
+                    Thread.sleep(100);
+                    running.decrementAndGet();
+                    return "done";
+                }, 5)));
+            }
+            for (java.util.concurrent.Future<String> answer : answers) {
+                assertThat(answer.get(20, TimeUnit.SECONDS)).isEqualTo("done");
+            }
+            assertThat(mostAtOnce).hasValue(1);
+        } finally {
+            callers.shutdownNow();
+            runner.shutdown();
+        }
+    }
+
+    @Test
     void workThatEndsInTimeGivesItsResult() throws Exception {
         GenerationRunner runner = new GenerationRunner();
         try {

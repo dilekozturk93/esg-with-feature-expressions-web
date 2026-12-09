@@ -2,6 +2,12 @@
 """
 Regression-check /api/generate output against the original Java pipeline's
 per-product ground-truth files. Pure stdlib.
+
+Superseded by compare_with_recorded_suites.py, which compares with the records
+of the experiments and needs only a running instance. This script is kept as
+the record of the check of October 2026: it starts and stops the server
+itself (mvn spring-boot:run, and it ends whatever listens on the port), so it
+is for a development machine only.
 """
 import argparse
 import atexit
@@ -421,9 +427,9 @@ def main(argv=None):
                     gt_pct, gt_items, gt_seq_count = parse_ground_truth(gt_path, level)
                 except ValueError as exc:
                     print(f"PARSE ERROR in {gt_path}:")
-                    print(f"--- file content ---")
+                    print("--- file content ---")
                     print(gt_path.read_text())
-                    print(f"--- end ---")
+                    print("--- end ---")
                     print(f"Error: {exc}")
                     return 4
 
@@ -437,7 +443,7 @@ def main(argv=None):
                     write_report(args.reports_dir, spl, level, pid, body)
                     if status == 503 and args.restart_on_timeout:
                         port = int(args.base_url.rsplit(":", 1)[-1])
-                        print(f"  -> restarting server (cascade-prevention) ...")
+                        print("  -> restarting server (cascade-prevention) ...")
                         restart_server(args.base_url, port, args.server_start_cmd, args.server_log)
                     continue
 

@@ -15,8 +15,10 @@ public record ModelSource(String splName, String featureModelXml, String esgFxXm
         return splName == null || splName.isBlank();
     }
 
-    /** A label for the source, used where a preloaded example would show its short name. */
+    /** The label of a model that came with the request, where a built-in model shows its short name. */
+    public static final String UPLOADED = "Uploaded";
+
     public String displayName() {
-        return isUpload() ? "Uploaded" : splName;
+        return isUpload() ? UPLOADED : splName;
     }
 }

@@ -103,6 +103,47 @@ class UvlImportTest {
     }
 
     @Test
+    void aUvlFileWithinTheLimitWhoseTranslationIsNotIsRefusedAsSuch() {
+        StringBuilder uvl = new StringBuilder("features\n\tRoot\n\t\toptional\n");
+        for (int i = 0; i < 45000; i++) {
+            uvl.append("\t\t\tF").append(i).append('\n');
+        }
+        assertThat(uvl.length()).isLessThan(EsgFxModelLoader.MAX_MODEL_BYTES);
+
+        assertThatThrownBy(() -> loader.read(uvl.toString()))
+                .isInstanceOf(InvalidModelException.class)
+                .hasMessageStartingWith("The UVL feature model is too large: translated to the FeatureIDE format")
+                .hasMessageEndingWith("above the 1024 KB limit.");
+    }
+
+    @Test
+    void anAlternativeGroupBesideAnotherGroupIsReadUpTo200Features() {
+        assertThat(alternativesBesideAnOptionalFeature(200)).isNotNull();
+        assertThatThrownBy(() -> alternativesBesideAnOptionalFeature(201))
+                .isInstanceOf(InvalidModelException.class)
+                .hasMessageContaining("has 201 features and shares its parent with another group");
+    }
+
+    private UvlConverter.Translation alternativesBesideAnOptionalFeature(int alternatives) {
+        StringBuilder uvl = new StringBuilder("features\n\tRoot\n\t\toptional\n\t\t\tExtra\n\t\talternative\n");
+        for (int i = 0; i < alternatives; i++) {
+            uvl.append("\t\t\tA").append(i).append('\n');
+        }
+        return converter.translate(uvl.toString());
+    }
+
+    @Test
+    void aConstraintElementWithTheWrongNumberOfOperandsCannotBeWrittenAsUvl() {
+        String model = "<featureModel><struct><and name=\"A\"><feature name=\"B\"/><feature name=\"C\"/></and>"
+                + "</struct><constraints><rule><imp><var>B</var></imp></rule></constraints></featureModel>";
+
+        assertThatThrownBy(() -> converter.toUvl(model))
+                .isInstanceOf(InvalidModelException.class)
+                .hasMessage("The constraint element <imp> has 1 operands where 2 are expected, "
+                        + "so the constraint cannot be written as UVL.");
+    }
+
+    @Test
     void aModelWrittenAsUvlAndReadAgainHasTheSameFeaturesAndProducts() throws Exception {
         String xml = TestModels.caseFile("Elevator/configs/model.xml");
         String esgFx = TestModels.caseFile("Elevator/El_ESGFx.mxe");

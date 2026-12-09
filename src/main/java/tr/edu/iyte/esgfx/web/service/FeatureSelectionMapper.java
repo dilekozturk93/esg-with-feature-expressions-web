@@ -23,6 +23,9 @@ final class FeatureSelectionMapper {
     static Map<String, Boolean> completeSelection(Map<String, FeatureExpression> featureExpressionMap,
             Map<String, Boolean> requestedSelection) {
 
+        if (requestedSelection == null) {
+            throw new IllegalArgumentException("A feature selection is required");
+        }
         Map<String, Boolean> selection = new LinkedHashMap<>();
         for (String featureName : featureExpressionMap.keySet()) {
             if (featureName.contains("!")) {

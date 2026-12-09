@@ -1,21 +1,18 @@
 package tr.edu.iyte.esgfx.web.service;
 
-import java.io.ByteArrayInputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.springframework.stereotype.Service;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
+import org.xml.sax.SAXException;
 
 import de.vill.exception.ParseError;
 import de.vill.exception.ParseErrorList;
@@ -69,6 +66,17 @@ public class UvlConverter {
             "cardinality", "constraint", "constraints", "sum", "avg", "len", "floor", "ceil", "String", "Integer",
             "Real", "Arithmetic", "Type", "or", "alternative", "optional", "mandatory", "Boolean", "true", "false");
 
+    /** Some editors put this character at the start of a file. */
+    private static final char BYTE_ORDER_MARK = '\uFEFF';
+
+    /**
+     * An alternative group that shares its parent with another group is written
+     * as one constraint for every two of its members, so the number of
+     * constraints grows with the square of the group. Beyond this many members
+     * the model is refused.
+     */
+    static final int MAX_REWRITTEN_ALTERNATIVES = 200;
+
     /** FeatureIDE XML starts with a tag; anything else handed in as a feature model is taken to be UVL. */
     public static boolean looksLikeUvl(String content) {
         if (content == null) {
@@ -76,7 +84,7 @@ public class UvlConverter {
         }
         for (int i = 0; i < content.length(); i++) {
             char c = content.charAt(i);
-            if (c == '﻿' || Character.isWhitespace(c)) {
+            if (c == BYTE_ORDER_MARK || Character.isWhitespace(c)) {
                 continue;
             }
             return c != '<';
@@ -92,10 +100,6 @@ public class UvlConverter {
      * notes are there so that nothing about the file changes unannounced.
      */
     public record Translation(String featureIdeXml, List<String> notes) {
-    }
-
-    public String toFeatureIdeXml(String uvl) {
-        return translate(uvl).featureIdeXml();
     }
 
     public Translation translate(String uvl) {
@@ -289,6 +293,12 @@ public class UvlConverter {
             if (!single) {
                 groupRules.add(atLeastOne(feature, choice.features()));
                 if (choice.tag().equals("alt")) {
+                    if (choice.features().size() > MAX_REWRITTEN_ALTERNATIVES) {
+                        throw new InvalidModelException("The alternative group under \"" + feature.getFeatureName()
+                                + "\" has " + choice.features().size() + " features and shares its parent with "
+                                + "another group. Such a group can be read with at most "
+                                + MAX_REWRITTEN_ALTERNATIVES + " features.");
+                    }
                     for (int a = 0; a < choice.features().size(); a++) {
                         for (int b = a + 1; b < choice.features().size(); b++) {
                             groupRules.add(notBoth(choice.features().get(a), choice.features().get(b)));
@@ -417,14 +427,8 @@ public class UvlConverter {
     public String toUvl(String featureIdeXml) {
         Document document;
         try {
-            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            factory.setXIncludeAware(false);
-            factory.setExpandEntityReferences(false);
-            document = factory.newDocumentBuilder()
-                    .parse(new ByteArrayInputStream(featureIdeXml.getBytes(StandardCharsets.UTF_8)));
-        } catch (Exception e) {
+            document = SafeXml.parse(featureIdeXml);
+        } catch (SAXException e) {
             throw new InvalidModelException("The feature model could not be read as FeatureIDE XML: "
                     + e.getMessage());
         }
@@ -503,17 +507,22 @@ public class UvlConverter {
         case "var":
             return uvlName(expression.getTextContent().trim());
         case "not":
+            requireOperands(expression, operands, 1, 1);
             return "!" + uvlConstraint(operands.get(0), false);
         case "conj":
+            requireOperands(expression, operands, 1, Integer.MAX_VALUE);
             text = join(operands, " & ");
             break;
         case "disj":
+            requireOperands(expression, operands, 1, Integer.MAX_VALUE);
             text = join(operands, " | ");
             break;
         case "imp":
+            requireOperands(expression, operands, 2, 2);
             text = join(operands, " => ");
             break;
         case "eq":
+            requireOperands(expression, operands, 2, 2);
             text = join(operands, " <=> ");
             break;
         default:
@@ -521,6 +530,15 @@ public class UvlConverter {
                     + "> cannot be written as UVL.");
         }
         return top ? text : "(" + text + ")";
+    }
+
+    private static void requireOperands(Element expression, List<Element> operands, int least, int most) {
+        if (operands.size() < least || operands.size() > most) {
+            String wanted = least == most ? String.valueOf(least) : "at least " + least;
+            throw new InvalidModelException("The constraint element <" + expression.getTagName() + "> has "
+                    + operands.size() + " operands where " + wanted + " " + (least == 1 && most == 1 ? "is" : "are")
+                    + " expected, so the constraint cannot be written as UVL.");
+        }
     }
 
     private String join(List<Element> operands, String operator) {

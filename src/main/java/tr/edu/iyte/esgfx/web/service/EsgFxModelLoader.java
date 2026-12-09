@@ -1,19 +1,28 @@
 package tr.edu.iyte.esgfx.web.service;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilderFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
+import org.xml.sax.SAXException;
 
 import tr.edu.iyte.esgfx.api.LoadedSplModel;
 import tr.edu.iyte.esgfx.api.SingleProductTestGenerationAPI;
@@ -31,8 +40,18 @@ import tr.edu.iyte.esgfx.model.featuremodel.Feature;
 @Service
 public class EsgFxModelLoader {
 
+    private static final Logger LOG = LoggerFactory.getLogger(EsgFxModelLoader.class);
+
     /** Generous next to the bundled examples, whose largest pair is under 40 KB. */
     public static final int MAX_MODEL_BYTES = 1024 * 1024;
+
+    /** How many names a message lists before it says how many more there are. */
+    private static final int NAMES_IN_A_MESSAGE = 8;
+    private static final int EVENTS_OF_A_FEATURE = 2;
+
+    private static final String DOCTYPE_REFUSAL = " must not declare a document type "
+            + "(<!DOCTYPE ...>). It is not needed for a feature model or an ESG-Fx, "
+            + "and it is a common vehicle for reading files off the server.";
 
     private static final Map<String, ExampleFiles> EXAMPLES = Map.of(
             "SVM", new ExampleFiles("examples/SVM/SVM_ESGFx.mxe", "examples/SVM/configs/model.xml"),
@@ -73,8 +92,8 @@ public class EsgFxModelLoader {
         // mxGraph export carries a DOCTYPE, so the safe and simple boundary is
         // to refuse any upload that does — checked here, before the content is
         // ever handed to the engine.
-        rejectExternalEntities(featureModelXml, "Feature model");
-        rejectExternalEntities(esgFxXml, "ESG-Fx");
+        requireNoDocumentType(featureModelXml, "Feature model");
+        requireNoDocumentType(esgFxXml, "ESG-Fx");
         requireRootElement(featureModelXml, "Feature model", "a FeatureIDE feature model",
                 "featureModel", "extendedFeatureModel");
         requireRootElement(esgFxXml, "ESG-Fx", "an ESG-Fx (a Test Suite Designer .mxe file, "
@@ -104,9 +123,21 @@ public class EsgFxModelLoader {
     /** The same, together with what the translation of a UVL model left out or rewrote. */
     public UvlConverter.Translation read(String featureModel) {
         requireWithinLimit(featureModel, "Feature model");
-        return UvlConverter.looksLikeUvl(featureModel)
-                ? uvlConverter.translate(featureModel)
-                : new UvlConverter.Translation(featureModel, List.of());
+        if (!UvlConverter.looksLikeUvl(featureModel)) {
+            return new UvlConverter.Translation(featureModel, List.of());
+        }
+        UvlConverter.Translation translation = uvlConverter.translate(featureModel);
+        // The model is kept, and sent with every later request, in the
+        // FeatureIDE format, which is several times longer than UVL. A UVL
+        // file within the limit whose translation is not is refused here,
+        // with a message about the translation and not about the file.
+        int translatedBytes = translation.featureIdeXml().getBytes(StandardCharsets.UTF_8).length;
+        if (translatedBytes > MAX_MODEL_BYTES) {
+            throw new InvalidModelException("The UVL feature model is too large: translated to the "
+                    + "FeatureIDE format, in which the tool keeps it, it takes " + (translatedBytes / 1024)
+                    + " KB, above the " + (MAX_MODEL_BYTES / 1024) + " KB limit.");
+        }
+        return translation;
     }
 
     /**
@@ -144,10 +175,11 @@ public class EsgFxModelLoader {
     }
 
     private static String readResource(String path) {
-        // Pinned to this class's loader on purpose. Generation runs on a
-        // ForkJoinPool thread, whose context class loader is not the one Spring
-        // Boot's executable jar launches with, so the default lookup cannot see
-        // BOOT-INF/classes — a miss that only appears once the app is packaged.
+        // Pinned to this class's loader on purpose. Generation runs on a worker
+        // thread of its own (GenerationRunner), whose context class loader need
+        // not be the one Spring Boot's executable jar launches with; the default
+        // lookup would then not see BOOT-INF/classes, a miss that only appears
+        // once the application is packaged.
         try (InputStream in = new ClassPathResource(path,
                 EsgFxModelLoader.class.getClassLoader()).getInputStream()) {
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
@@ -207,48 +239,25 @@ public class EsgFxModelLoader {
     }
 
     /**
-     * Parses the content once with a parser that forbids a document type
-     * declaration outright, purely as a gate. A well-formed model passes and is
-     * handed on unchanged; anything that declares a DOCTYPE — the vehicle for an
-     * XXE attack — is rejected here rather than reaching the engine's parser,
-     * which is not itself hardened. Other parse errors are left alone, so the
-     * engine still produces its own, more specific message for a merely
-     * malformed file.
+     * Refuses a file that declares a document type, the vehicle of an external
+     * entity (XXE) attack. The engine's own parsers resolve external entities,
+     * so this has to happen before the content reaches them. A file that is
+     * merely not well-formed passes here; the next check names it.
      */
-    private static void rejectExternalEntities(String xml, String what) {
-        // Looked for in the text first. The parser below also refuses a document
-        // type, but depending on where the declaration sits it does so with an
-        // internal error ("Scanner State 24 not Recognized") that tells the
-        // reader nothing.
-        if (xml.toLowerCase(java.util.Locale.ROOT).contains("<!doctype")) {
-            throw new InvalidModelException(what + " must not declare a document type "
-                    + "(<!DOCTYPE ...>). It is not needed for a feature model or an ESG-Fx, "
-                    + "and it is a common vehicle for reading files off the server.");
+    private static void requireNoDocumentType(String xml, String what) {
+        // Looked for in the text first: depending on where the declaration
+        // sits, the parser refuses it with an internal error ("Scanner State
+        // 24 not Recognized") that tells the reader nothing.
+        if (xml.toLowerCase(Locale.ROOT).contains("<!doctype")) {
+            throw new InvalidModelException(what + DOCTYPE_REFUSAL);
         }
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
         try {
-            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            factory.setXIncludeAware(false);
-            factory.setExpandEntityReferences(false);
-            factory.newDocumentBuilder().parse(
-                    new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
-        } catch (org.xml.sax.SAXParseException e) {
-            // The hardened parser throws exactly this when a DOCTYPE is present.
+            SafeXml.parse(xml);
+        } catch (SAXException e) {
             String message = String.valueOf(e.getMessage());
             if (message.contains("DOCTYPE") || message.contains("DTD")) {
-                throw new InvalidModelException(what + " must not declare a document type "
-                        + "(<!DOCTYPE ...>). It is not needed for a feature model or an ESG-Fx, "
-                        + "and it is a common vehicle for reading files off the server.");
+                throw new InvalidModelException(what + DOCTYPE_REFUSAL);
             }
-            // A different well-formedness error: let the engine report it.
-        } catch (InvalidModelException e) {
-            throw e;
-        } catch (Exception e) {
-            // A parser misconfiguration must not weaken the gate: if the check
-            // itself could not run, treat the upload as unsafe.
-            throw new InvalidModelException("Could not validate " + what
-                    + " before loading it. " + rootMessage(e));
         }
     }
 
@@ -262,31 +271,16 @@ public class EsgFxModelLoader {
     private static void requireRootElement(String xml, String what, String expected, String... rootNames) {
         String root;
         try {
-            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            factory.setXIncludeAware(false);
-            factory.setExpandEntityReferences(false);
-            javax.xml.parsers.DocumentBuilder builder = factory.newDocumentBuilder();
-            // The parser otherwise prints the error to the server's log as well.
-            builder.setErrorHandler(null);
-            root = builder.parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)))
-                    .getDocumentElement().getNodeName();
-        } catch (org.xml.sax.SAXException e) {
+            root = SafeXml.parse(xml).getDocumentElement().getNodeName();
+        } catch (SAXException e) {
             throw new InvalidModelException(what + " file is not well-formed XML, so it cannot be "
                     + expected + ". " + rootMessage(e));
-        } catch (Exception e) {
-            throw new InvalidModelException("Could not read " + what + " file. " + rootMessage(e));
         }
         if (!List.of(rootNames).contains(root)) {
             throw new InvalidModelException(what + " file is not " + expected + ": its outermost element is <"
                     + root + ">, where <" + rootNames[0] + "> is expected.");
         }
     }
-
-    /** How many names a message lists before it says how many more there are. */
-    private static final int NAMES_IN_A_MESSAGE = 8;
-    private static final int EVENTS_OF_A_FEATURE = 2;
 
     /**
      * The two files have to describe the same product line: the feature
@@ -297,18 +291,18 @@ public class EsgFxModelLoader {
      * here, the answer names the features and the events concerned.
      */
     private static void requireSameProductLine(String featureModelXml, String esgFxXml) {
-        org.w3c.dom.Document featureModel = parsed(featureModelXml);
-        org.w3c.dom.Document esgFx = parsed(esgFxXml);
+        Document featureModel = SafeXml.parseOrNull(featureModelXml);
+        Document esgFx = SafeXml.parseOrNull(esgFxXml);
         if (featureModel == null || esgFx == null) {
             return; // not well-formed: the engine reports that
         }
 
-        java.util.Set<String> features = new java.util.HashSet<>();
-        org.w3c.dom.NodeList structs = featureModel.getElementsByTagName("struct");
+        Set<String> features = new HashSet<>();
+        NodeList structs = featureModel.getElementsByTagName("struct");
         for (int i = 0; i < structs.getLength(); i++) {
-            org.w3c.dom.NodeList below = ((org.w3c.dom.Element) structs.item(i)).getElementsByTagName("*");
+            NodeList below = ((Element) structs.item(i)).getElementsByTagName("*");
             for (int j = 0; j < below.getLength(); j++) {
-                String name = ((org.w3c.dom.Element) below.item(j)).getAttribute("name").trim();
+                String name = ((Element) below.item(j)).getAttribute("name").trim();
                 if (!name.isEmpty()) {
                     features.add(name);
                 }
@@ -319,14 +313,14 @@ public class EsgFxModelLoader {
         }
 
         // Kept in the order of the file, each once.
-        java.util.Set<String> withoutExpression = new java.util.LinkedHashSet<>();
-        Map<String, List<String>> eventsOfUnknownFeature = new java.util.LinkedHashMap<>();
+        Set<String> withoutExpression = new LinkedHashSet<>();
+        Map<String, List<String>> eventsOfUnknownFeature = new LinkedHashMap<>();
         int events = 0;
         int eventsWithUnknownFeature = 0;
-        org.w3c.dom.NodeList nodes = esgFx.getElementsByTagName("de.upb.adt.tsd.EventNode");
+        NodeList nodes = esgFx.getElementsByTagName("de.upb.adt.tsd.EventNode");
         for (int i = 0; i < nodes.getLength(); i++) {
             // A name drawn on several lines carries the line breaks.
-            String label = ((org.w3c.dom.Element) nodes.item(i)).getAttribute("name")
+            String label = ((Element) nodes.item(i)).getAttribute("name")
                     .replaceAll("\\s+", " ").trim();
             if (label.isEmpty() || label.equals("[") || label.equals("]")) {
                 continue;
@@ -385,22 +379,6 @@ public class EsgFxModelLoader {
         return String.join(", ", names.subList(0, limit)) + " and " + (names.size() - limit) + " more";
     }
 
-    /** The document, or null when the content is not well-formed XML. */
-    private static org.w3c.dom.Document parsed(String xml) {
-        try {
-            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            factory.setXIncludeAware(false);
-            factory.setExpandEntityReferences(false);
-            javax.xml.parsers.DocumentBuilder builder = factory.newDocumentBuilder();
-            builder.setErrorHandler(null);
-            return builder.parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
     private static String rootMessage(Throwable error) {
         Throwable cause = error;
         while (cause.getCause() != null) {
@@ -414,15 +392,15 @@ public class EsgFxModelLoader {
             return;
         }
         try (var paths = Files.walk(directory)) {
-            paths.sorted(java.util.Comparator.reverseOrder()).forEach(path -> {
+            paths.sorted(Comparator.reverseOrder()).forEach(path -> {
                 try {
                     Files.deleteIfExists(path);
                 } catch (IOException ignored) {
                     // A leftover temp file is harmless; the OS reclaims it.
                 }
             });
-        } catch (IOException ignored) {
-            // Same.
+        } catch (IOException e) {
+            LOG.debug("A temporary model directory could not be removed: {}", directory, e);
         }
     }
 

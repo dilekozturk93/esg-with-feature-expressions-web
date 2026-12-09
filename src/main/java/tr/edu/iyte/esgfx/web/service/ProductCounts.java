@@ -3,6 +3,8 @@ package tr.edu.iyte.esgfx.web.service;
 import java.math.BigInteger;
 import java.util.List;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -27,6 +29,8 @@ public class ProductCounts {
     /** Walking stops here when the count is only wanted for display. */
     public static final long DISPLAY_CAP = 5000;
 
+    private static final Logger LOG = LoggerFactory.getLogger(ProductCounts.class);
+
     private final List<String> ganakCommand;
     private Boolean ganakAvailable;
 
@@ -47,8 +51,12 @@ public class ProductCounts {
             try {
                 ganakAvailable = new GanakCounter(ganakCommand).isAvailable();
             } catch (RuntimeException e) {
+                LOG.debug("Ganak could not be probed with {}", ganakCommand, e);
                 ganakAvailable = Boolean.FALSE;
             }
+            LOG.info("Ganak ({}) is {}", String.join(" ", ganakCommand),
+                    ganakAvailable ? "available: products are counted exactly"
+                            : "not available: products are counted by walking them, up to " + DISPLAY_CAP);
         }
         return ganakAvailable;
     }
@@ -81,6 +89,7 @@ public class ProductCounts {
         } catch (InterruptedException e) {
             throw e;
         } catch (Exception e) {
+            LOG.warn("Ganak failed on a model; its products are counted by walking them instead", e);
             return null;
         }
     }

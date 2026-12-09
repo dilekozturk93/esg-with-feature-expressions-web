@@ -2,6 +2,8 @@ package tr.edu.iyte.esgfx.web.service;
 
 import java.util.List;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -23,8 +25,11 @@ public class SamplerCatalog {
     public static final String ENUMERATION = "enumeration";
     public static final String UNIGEN = "unigen";
 
+    private static final Logger LOG = LoggerFactory.getLogger(SamplerCatalog.class);
+
     private final List<String> uniGenCommand;
     private final ProductCounts productCounts;
+    private Boolean uniGenAvailable;
 
     public SamplerCatalog(@Value("${esgfx.unigen.command}") List<String> uniGenCommand,
             ProductCounts productCounts) {
@@ -46,18 +51,19 @@ public class SamplerCatalog {
     }
 
     /**
-     * Probing starts a process, so the answer is settled once at startup rather
-     * than on every request that renders a model.
+     * Probing starts a process, so the answer is settled once, at the first
+     * request that needs it, rather than on every request that renders a model.
      */
-    private Boolean uniGenAvailable;
-
     public synchronized boolean isUniGenAvailable() {
         if (uniGenAvailable == null) {
             try {
                 uniGenAvailable = new UniGenSampler(uniGenCommand).isAvailable();
             } catch (RuntimeException e) {
+                LOG.debug("UniGen could not be probed with {}", uniGenCommand, e);
                 uniGenAvailable = Boolean.FALSE;
             }
+            LOG.info("UniGen ({}) is {}", String.join(" ", uniGenCommand),
+                    uniGenAvailable ? "available" : "not available: samples are drawn by enumeration only");
         }
         return uniGenAvailable;
     }
