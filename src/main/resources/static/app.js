@@ -1712,7 +1712,7 @@ function renameFeature(feature, value, input) {
 function removeButton(onClick) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'text-xs text-slate-400 hover:text-red-700 px-1';
+    button.className = 'text-xs text-slate-400 hover:text-red-700 px-1 shrink-0';
     button.textContent = '✕';
     button.addEventListener('click', onClick);
     return button;
@@ -1727,19 +1727,21 @@ function renderFeatureEditorRows() {
 
     editorState.features.forEach((feature, index) => {
         const row = document.createElement('div');
-        row.className = 'flex flex-wrap items-center gap-2';
+        // One line a feature: the name and the parent give way when the column is
+        // narrow, the rest keeps its width. Only a narrow window wraps the row.
+        row.className = 'flex flex-wrap min-[720px]:flex-nowrap items-center gap-2';
 
         row.appendChild(editorInput(feature.name, 'name',
-            (value, input) => renameFeature(feature, value, input), null, true));
+            (value, input) => renameFeature(feature, value, input), 'w-28 min-w-[4rem] shrink', true));
 
         if (index === 0) {
             const rootTag = document.createElement('span');
-            rootTag.className = 'text-xs text-slate-400';
+            rootTag.className = 'text-xs text-slate-400 whitespace-nowrap shrink-0';
             rootTag.textContent = 'root';
             row.appendChild(rootTag);
         } else {
             const under = document.createElement('span');
-            under.className = 'text-xs text-slate-400';
+            under.className = 'text-xs text-slate-400 whitespace-nowrap shrink-0';
             under.textContent = 'under';
             row.appendChild(under);
 
@@ -1749,7 +1751,7 @@ function renderFeatureEditorRows() {
                 names.filter((name) => !isDescendantOf(name, feature.name))
                     .map((name) => ({value: name, label: name})),
                 feature.parent, (value) => { feature.parent = value; scheduleEditorChange(); },
-                'max-w-[10rem]');
+                'max-w-[10rem] min-w-[4rem] shrink');
             parentSelect.title = feature.parent;
             row.appendChild(parentSelect);
 
@@ -1763,10 +1765,10 @@ function renderFeatureEditorRows() {
                 ], feature.mandatory ? 'mandatory' : 'optional', (value) => {
                     feature.mandatory = value === 'mandatory';
                     scheduleEditorChange();
-                }));
+                }, 'shrink-0'));
             } else {
                 const memberOf = document.createElement('span');
-                memberOf.className = 'text-xs text-slate-400';
+                memberOf.className = 'text-xs text-slate-400 whitespace-nowrap shrink-0';
                 memberOf.textContent = groupTagOf(parent) === 'or' ? 'in or-group' : 'in alternative-group';
                 row.appendChild(memberOf);
             }
@@ -1775,18 +1777,18 @@ function renderFeatureEditorRows() {
         // Offered on every feature, so a group can be declared before its members
         // exist; it only takes effect once the feature has children.
         const forms = document.createElement('span');
-        forms.className = 'text-xs text-slate-400';
+        forms.className = 'text-xs text-slate-400 whitespace-nowrap shrink-0';
         forms.textContent = 'children';
         const childGroup = editorSelect([
             {value: 'and', label: 'and-group'},
             {value: 'or', label: 'or-group'},
             {value: 'alt', label: 'alternative-group'}
-        ], groupTagOf(feature), (value) => { feature.childGroup = value; scheduleEditorChange(); });
+        ], groupTagOf(feature), (value) => { feature.childGroup = value; scheduleEditorChange(); }, 'shrink-0');
         childGroup.title = 'What this feature\'s own children make up';
         row.append(forms, childGroup);
 
         const abstractLabel = document.createElement('label');
-        abstractLabel.className = 'inline-flex items-center gap-1 text-xs text-slate-600';
+        abstractLabel.className = 'inline-flex items-center gap-1 text-xs text-slate-600 whitespace-nowrap shrink-0';
         const abstractBox = document.createElement('input');
         abstractBox.type = 'checkbox';
         abstractBox.checked = feature.abstract;
@@ -1879,7 +1881,7 @@ function renderEventAndEdgeRows() {
 
     editorState.events.forEach((event) => {
         const row = document.createElement('div');
-        row.className = 'flex flex-wrap items-center gap-2';
+        row.className = 'flex items-center gap-2';
 
         row.appendChild(editorInput(event.name, 'event', (value, input) => {
             const name = value.trim();
@@ -1891,7 +1893,7 @@ function renderEventAndEdgeRows() {
             }
             event.name = name;
             refreshEditor();
-        }, null, true));
+        }, 'min-w-[5rem] flex-1', true));
 
         const slash = document.createElement('span');
         slash.className = 'text-xs text-slate-400';
@@ -1907,7 +1909,7 @@ function renderEventAndEdgeRows() {
             }
             event.expression = value;
             scheduleEditorChange();
-        }));
+        }, 'max-w-[7rem] min-w-[4rem] shrink'));
 
         row.appendChild(removeButton(() => {
             editorState.events = editorState.events.filter((other) => other !== event);
