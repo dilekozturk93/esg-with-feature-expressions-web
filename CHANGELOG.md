@@ -103,6 +103,13 @@ now has 63 cases in eleven groups.
   (The other direction, a concrete feature that labels no event, was already
   reported.)
 
+- **Enumeration on a large model is announced.** When the enumeration-based
+  sampler is chosen on a model with more than 5,000 valid products and UniGen
+  is available, the hint under the sampler says that the products are listed
+  first and that this can take minutes on a small server. A run that reaches
+  the time limit says what to try next (UniGen, a smaller sample, a faster
+  machine) after *Generation timed out after … seconds*.
+
 ### Measurements and documentation
 
 - `scripts/experiment_tesla400.py`: samples of 400 products on Tesla with each

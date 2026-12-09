@@ -27,7 +27,16 @@ cover and how thoroughly, and generate test suites in the browser.
 ### Use the live demo
 
 Open the URL above. It runs on a free instance, so the first request after a
-period of inactivity may take about 40 seconds to wake.
+period of inactivity may take about a minute to wake.
+
+The free instance has a tenth of a processor and 512 MB of memory. It is there
+to try the tool, not to measure it: the times in `results/` are from a local
+run, and the container below reproduces them. On a large model (the Tesla
+configurator, Hockerty Shirts) choose **UniGen** as the sampler on the live
+demo; the enumeration-based sampler lists the valid products first and passes
+the limit of 300 seconds there (ten products of Tesla: time-out by enumeration,
+4.7 s with UniGen, 9 December 2026). The page says so when enumeration is
+chosen on such a model.
 
 ### Run the container
 

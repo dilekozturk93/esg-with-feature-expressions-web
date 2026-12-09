@@ -679,11 +679,46 @@ function updateSamplerChoice() {
         select.value = 'enumeration';
     }
 
-    document.getElementById('sampler-hint').textContent = select.value === 'unigen'
+    // Enumeration lists the valid products before it draws from them. On a
+    // large model that is most of the run, and on a small server it can pass
+    // the time limit, so the hint says so before the run and not after it.
+    const hint = document.getElementById('sampler-hint');
+    const slowHere = select.value === 'enumeration' && available && modelIsLargeForEnumeration();
+    hint.classList.toggle('text-amber-700', slowHere);
+    hint.classList.toggle('text-slate-500', !slowHere);
+    hint.textContent = select.value === 'unigen'
         ? 'Almost-uniform SAT sampling; does not enumerate, so it keeps working on large models.'
-        : (available
-            ? 'Uniform over valid configurations by enumeration; the same seed draws the same sample.'
-            : 'Uniform by enumeration. UniGen is not installed on this server.');
+        : (slowHere
+            ? 'Enumeration lists the valid products of the model before it draws the sample. '
+                + 'On a model this large that can take minutes on a small server; UniGen does not list them.'
+            : (available
+                ? 'Uniform over valid configurations by enumeration; the same seed draws the same sample.'
+                : 'Uniform by enumeration. UniGen is not installed on this server.'));
+}
+
+// More valid products than the tool counts by listing them (5,000).
+const LARGE_FOR_ENUMERATION = 5000;
+
+function modelIsLargeForEnumeration() {
+    if (!currentExample) {
+        return false;
+    }
+    return Boolean(currentExample.configurationCountCapped)
+        || Number(currentExample.configurationCount) > LARGE_FOR_ENUMERATION;
+}
+
+// What to try after a run that reached the time limit.
+function adviceAfterTimeout(mode, sampler) {
+    if (mode === 'sampled' && sampler !== 'unigen') {
+        return currentExample && currentExample.uniGenAvailable
+            ? ' The enumeration-based sampler lists the valid products first, which is slow on a '
+                + 'large model: choose UniGen as the sampler, or run the tool on a faster machine.'
+            : ' Try a smaller sample, or run the tool on a faster machine with UniGen installed.';
+    }
+    if (mode === 'sampled') {
+        return ' Try a smaller sample or a lower coverage criterion, or run the tool on a faster machine.';
+    }
+    return ' Try fewer products or a lower coverage criterion, or run the tool on a faster machine.';
 }
 
 document.getElementById('sampler-select').addEventListener('change', () => {
@@ -1021,7 +1056,9 @@ async function generate() {
         }
     } catch (error) {
         clearResults();
-        showError('Could not generate tests: ' + error.message);
+        const timedOut = /timed out/i.test(error.message);
+        showError('Could not generate tests: ' + error.message
+            + (timedOut ? '.' + adviceAfterTimeout(mode, request.body.sampler || 'enumeration') : ''));
     } finally {
         generateButton.textContent = originalLabel;
         generateButton.disabled = false;
