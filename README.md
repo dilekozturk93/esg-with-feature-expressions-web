@@ -44,7 +44,7 @@ Reproduces the exact environment, UniGen included, and is the quickest way for a
 reviewer to run the tool. Needs nothing on the host but Docker.
 
 ```bash
-git clone --recurse-submodules https://github.com/dilekozturk93/esg-with-feature-expressions-web
+git clone --recurse-submodules https://github.com/esg4aspl/esg-with-feature-expressions-web
 cd esg-with-feature-expressions-web
 docker build -t esgfx-web .
 docker run --rm -p 8080:8080 esgfx-web
@@ -59,7 +59,7 @@ image, so nothing else needs installing.
 Needs JDK 17 and Maven 3.9+.
 
 ```bash
-git clone --recurse-submodules https://github.com/dilekozturk93/esg-with-feature-expressions-web
+git clone --recurse-submodules https://github.com/esg4aspl/esg-with-feature-expressions-web
 cd esg-with-feature-expressions-web
 ./build.sh          # installs the engine submodule, then packages the web app
 java -jar target/esgfx-web-0.1.0-SNAPSHOT.jar
